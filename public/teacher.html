@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🚨 명탐정 코난: 마피아 수사 통제 센터 (교사용)</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;800;900&family=Noto+Sans+KR:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans KR', sans-serif; background: radial-gradient(circle at top, rgba(20,40,80,.9), rgba(5,10,20,1)); background-attachment: fixed; color: #f1f5f9; }
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+        .case-header { background: linear-gradient(135deg, rgba(19,33,58,.9), rgba(27,43,66,.95)); border: 3px solid #c89b3c; border-radius: 20px; padding: 16px 24px; box-shadow: 0 0 30px rgba(200,155,60,.2); }
+        .case-number { display: inline-block; background: #7f1d1d; color: white; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 900; letter-spacing: 2px; margin-bottom: 6px; }
+        .round-badge { display: inline-block; padding: 3px 12px; border-radius: 999px; font-size: 12px; font-weight: 900; }
+        .round-badge.r1 { background: #1e3a5f; color: #60a5fa; border: 2px solid #2563eb; }
+        .round-badge.r2 { background: #3b1717; color: #f87171; border: 2px solid #dc2626; }
+        .round-badge.final { background: #1a0a2e; color: #c084fc; border: 2px solid #7c3aed; }
+        .action-btn { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 14px; border-radius: 12px; font-size: 11px; font-weight: 900; cursor: pointer; border: 2px solid; transition: all .15s; white-space: nowrap; }
+        .action-btn:active { transform: scale(.95); }
+        .action-btn.timer   { background: #0f2340; border-color: #e0a96d; color: #e0a96d; }
+        .action-btn.court   { background: #2b0a0a; border-color: #dc2626; color: #f87171; }
+        .action-btn.next    { background: #1a0a2e; border-color: #7c3aed; color: #c084fc; }
+        .action-btn.finish  { background: #1a1500; border-color: #ca8a04; color: #fbbf24; }
+        .action-btn.reset   { background: #111827; border-color: #374151; color: #9ca3af; }
+        .action-btn .icon   { font-size: 18px; line-height: 1; }
+        .hint-box { background: linear-gradient(135deg, #1a0a2e, #0f0520); border: 2px solid #7c3aed; border-radius: 12px; padding: 12px 14px; }
+        .hint-box.revealed { border-color: #c084fc; background: linear-gradient(135deg, #2d1b4e, #1a0a2e); box-shadow: 0 0 16px rgba(192,132,252,.3); }
+        .victory-mafia { background: linear-gradient(135deg, #1a0505, #2d0a0a); border: 4px solid #dc2626; }
+        .victory-police { background: linear-gradient(135deg, #051a14, #0a2d20); border: 4px solid #10b981; }
+        .briefing-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 100%; }
+        @media (max-width: 900px) { .briefing-grid { grid-template-columns: 1fr; } }
+        .scroll-thin::-webkit-scrollbar { width: 4px; }
+        .scroll-thin::-webkit-scrollbar-track { background: #05090f; }
+        .scroll-thin::-webkit-scrollbar-thumb { background: #223956; border-radius: 2px; }
+    </style>
+</head>
+<body class="min-h-screen p-4 flex flex-col items-center">
+<div class="w-full max-w-7xl space-y-4">
+
+    <!-- ===== HEADER ===== -->
+    <div class="bg-[#101b2b] border-4 border-[#b8860b]/60 rounded-3xl p-4 shadow-2xl">
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+            <div class="case-header flex-shrink-0">
+                <span class="case-number">CASE FILE #2026-001</span>
+                <h1 class="text-xl font-black text-[#f8d36a] tracking-wide">🔍 명탐정 코난 수사본부</h1>
+                <div class="flex items-center gap-2 mt-1">
+                    <span id="round-badge" class="round-badge r1">📋 1라운드 수사 중</span>
+                    <span id="phase-label" class="text-xs text-gray-400 font-bold">서버 연결 중...</span>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap justify-center flex-1">
+                <button class="action-btn timer" onclick="startTimer()"><span class="icon">⏱️</span>수사 시작</button>
+                <button class="action-btn court" onclick="extractAllSuspects()"><span class="icon">⚖️</span>특별 재판</button>
+                <button class="action-btn next" onclick="advanceRound()"><span class="icon">⏭️</span>다음 라운드</button>
+                <button class="action-btn finish" onclick="endGame()"><span class="icon">🏁</span>결과 발표</button>
+                <button class="action-btn reset" onclick="resetServerAll()"><span class="icon">🔄</span>초기화</button>
+            </div>
+
+            <div class="bg-[#05090f] px-5 py-3 rounded-2xl border-2 border-[#223956] text-right flex-shrink-0">
+                <span class="text-xs text-[#e0a96d] block font-black tracking-wider">사건 종료까지</span>
+                <span id="display-timer" class="text-4xl font-black font-orbitron text-white">05:00</span>
+            </div>
+        </div>
+    </div>
+
+    <div id="setup-reopen-bar" class="hidden">
+        <button onclick="toggleSetupVisibility()" class="bg-[#1b2b42] text-xs text-[#e0a96d] px-4 py-2 rounded-lg font-bold border border-[#e0a96d]/40 cursor-pointer shadow-md">⚙️ 설정창 열기</button>
+    </div>
+
+    <!-- ===== MAIN GRID ===== -->
+    <div id="main-grid" class="grid grid-cols-1 lg:grid-cols-3 gap-4 items-start">
+
+        <!-- LEFT: SETUP PANEL -->
+        <div id="setup-panel" class="bg-[#101b2b] border-2 border-[#223956] rounded-2xl p-4 space-y-3 shadow-xl h-fit">
+            <div class="flex justify-between items-center border-b border-[#223956] pb-2">
+                <h2 class="text-base font-black text-[#e0a96d]">📂 사건 파일 설정</h2>
+                <button onclick="toggleSetupVisibility()" class="bg-[#1b2b42] text-xs text-[#e0a96d] px-3 py-1 rounded-lg font-bold border border-[#e0a96d]/30 cursor-pointer">👁️ 숨기기</button>
+            </div>
+
+            <div class="space-y-3 text-sm font-bold">
+                <div>
+                    <label class="block text-gray-300 text-xs mb-1 font-black">👤 학생 이름 (공백/쉼표 구분)</label>
+                    <textarea id="input-students" class="w-full h-24 bg-[#05090f] border border-[#223956] rounded-xl p-2 text-white text-xs focus:outline-none focus:border-[#e0a96d]" placeholder="남도일, 유미란, 하인성, 정보라"></textarea>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <div>
+                        <label class="block text-red-400 text-xs mb-1 font-black">🚨 마피아 인원</label>
+                        <input type="number" id="count-mafia" value="3" min="1" class="w-full bg-[#05090f] border-2 border-[#223956] rounded-xl p-2 text-white font-black text-center text-base focus:outline-none focus:border-red-500">
+                    </div>
+                    <div>
+                        <label class="block text-cyan-400 text-xs mb-1 font-black">⚡ 경찰 인원</label>
+                        <input type="number" id="count-police" value="2" min="0" class="w-full bg-[#05090f] border-2 border-[#223956] rounded-xl p-2 text-white font-black text-center text-base focus:outline-none focus:border-cyan-500">
+                    </div>
+                    <div>
+                        <label class="block text-emerald-400 text-xs mb-1 font-black">🩺 의사 인원</label>
+                        <input type="number" id="count-doctor" value="1" min="0" class="w-full bg-[#05090f] border-2 border-[#223956] rounded-xl p-2 text-white font-black text-center text-base focus:outline-none focus:border-emerald-500">
+                    </div>
+                </div>
+
+                <div class="space-y-2 border-t border-b border-[#223956]/50 py-2">
+                    <span class="text-xs text-[#e0a96d] block font-black">📊 단서별 배정 인원수 (각 줄의 합계 = 학생 수)</span>
+
+                    <div class="bg-[#05090f] p-2 rounded-lg border border-[#223956]/40">
+                        <label class="block text-gray-400 text-xs mb-1 font-bold">🎨 취미별</label>
+                        <div class="grid grid-cols-2 gap-1 text-xs">
+                            <div class="flex items-center gap-1"><span>요리:</span><input type="number" id="num-hobby1" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                            <div class="flex items-center gap-1"><span>노래:</span><input type="number" id="num-hobby2" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                            <div class="flex items-center gap-1"><span>영상촬영:</span><input type="number" id="num-hobby3" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                            <div class="flex items-center gap-1"><span>영화감상:</span><input type="number" id="num-hobby4" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                        </div>
+                    </div>
+
+                    <div class="bg-[#05090f] p-2 rounded-lg border border-[#223956]/40">
+                        <label class="block text-gray-400 text-xs mb-1 font-bold">⚡ 능력별 (스포츠/무술)</label>
+                        <div class="grid grid-cols-2 gap-1 text-xs">
+                            <div class="flex items-center gap-1"><span>축구:</span><input type="number" id="num-skill1" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                            <div class="flex items-center gap-1"><span>탁구:</span><input type="number" id="num-skill2" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                            <div class="flex items-center gap-1"><span>농구:</span><input type="number" id="num-skill3" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                            <div class="flex items-center gap-1"><span>태극권:</span><input type="number" id="num-skill4" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                        </div>
+                    </div>
+
+                    <div class="bg-[#05090f] p-2 rounded-lg border border-[#223956]/40">
+                        <label class="block text-gray-400 text-xs mb-1 font-bold">👔 장래희망별</label>
+                        <div class="grid grid-cols-2 gap-1 text-xs">
+                            <div class="flex items-center gap-1"><span>운동선수:</span><input type="number" id="num-job1" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                            <div class="flex items-center gap-1"><span>의사:</span><input type="number" id="num-job2" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                            <div class="flex items-center gap-1"><span>인플루언서:</span><input type="number" id="num-job3" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                            <div class="flex items-center gap-1"><span>작가:</span><input type="number" id="num-job4" value="4" min="0" class="w-10 bg-[#101b2b] text-white p-1 rounded text-center"><span>명</span></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="space-y-2 border-b border-[#223956]/50 pb-2">
+                    <span class="text-xs text-purple-400 block font-black">🔮 마피아 공개 힌트</span>
+                    <div class="bg-[#0d0520] p-2 rounded-lg border border-purple-900/50 text-xs text-gray-400 leading-relaxed">
+                        역할 배분 시, 실제 마피아 1명의 단서 3개(취미/능력/장래희망) 중 <strong class="text-purple-300">무작위 2개를 섞어서</strong> 자동으로 힌트 문장이 만들어집니다.<br>
+                        1라운드용·2라운드용 힌트가 각각 생성되며, 오른쪽 패널의 "공개하기" 버튼으로 공개 시점을 조절합니다.
+                    </div>
+                </div>
+
+                <button onclick="generateGameData()" class="w-full bg-gradient-to-r from-[#9b1c1c] to-[#bd2c2c] text-white font-black py-3 rounded-xl text-sm cursor-pointer shadow-md active:scale-95">🎲 사건 유포 및 역할 배분</button>
+            </div>
+        </div>
+
+        <!-- RIGHT: BRIEFING BOARD -->
+        <div id="briefing-panel" class="lg:col-span-2 space-y-4">
+
+            <div class="bg-[#101b2b] border border-[#223956] rounded-2xl p-4 shadow-xl" style="height:calc(100vh - 280px); min-height:420px; display:flex; flex-direction:column;">
+                <h2 class="text-base font-black text-[#e0a96d] mb-3 flex items-center border-b border-[#223956] pb-2 shrink-0">
+                    <span class="w-2.5 h-2.5 rounded-full bg-red-600 mr-2 animate-ping"></span>
+                    📋 수사 브리핑 보드
+                </h2>
+                <div class="briefing-grid flex-1 min-h-0">
+                    <div class="flex flex-col min-h-0">
+                        <div class="text-xs font-black text-red-400 mb-2 shrink-0">🎯 TOP 3 용의자</div>
+                        <div id="chart-container" class="flex-1 overflow-y-auto scroll-thin space-y-2 pr-1">
+                            <p class="text-xs text-gray-500 italic text-center py-8">아직 제출된 수사기록이 없습니다.</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-col min-h-0 border-l border-[#223956] pl-3">
+                        <div class="text-xs font-black text-blue-400 mb-2 shrink-0">📝 수사 투표 기록</div>
+                        <div id="vote-log-container" class="flex-1 overflow-y-auto scroll-thin space-y-1 pr-1">
+                            <p class="text-xs text-gray-500 italic text-center py-8">수사기록 제출 대기 중...</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-[#0d0a1a] border border-purple-900/40 rounded-2xl p-4 shadow-xl">
+                <h3 class="text-sm font-black text-purple-400 mb-3 flex items-center gap-2">
+                    🔮 교사용 마피아 공개 힌트
+                    <span class="text-xs text-gray-500 font-normal">(라운드 종료 후 공개)</span>
+                </h3>
+                <div class="grid grid-cols-2 gap-3">
+                    <div id="hint-box-r1" class="hint-box">
+                        <div class="text-xs text-purple-500 font-black mb-1">1라운드 종료 후</div>
+                        <div class="text-gray-500 text-xs font-bold italic" id="hint-r1-display">🔒 아직 잠겨 있음</div>
+                        <button onclick="revealHint(1)" class="mt-2 w-full bg-purple-900/40 text-purple-300 text-xs font-black py-1.5 rounded-lg border border-purple-700/40 cursor-pointer">공개하기</button>
+                    </div>
+                    <div id="hint-box-r2" class="hint-box">
+                        <div class="text-xs text-purple-500 font-black mb-1">2라운드 종료 후</div>
+                        <div class="text-gray-500 text-xs font-bold italic" id="hint-r2-display">🔒 아직 잠겨 있음</div>
+                        <button onclick="revealHint(2)" class="mt-2 w-full bg-purple-900/40 text-purple-300 text-xs font-black py-1.5 rounded-lg border border-purple-700/40 cursor-pointer">공개하기</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 🔒 비밀 정보 (화면 공유 시 노출 방지를 위해 기본 숨김) -->
+            <div class="bg-[#05090f] border-2 border-yellow-700/40 rounded-2xl p-3">
+                <button onclick="toggleSecretPanels()" id="secret-toggle-btn" class="w-full bg-yellow-900/30 text-yellow-300 text-xs font-black py-2.5 rounded-xl border border-yellow-700/40 cursor-pointer">🔒 비밀 정보 보기 (교사만 클릭 — 화면 공유 중이면 누르지 마세요)</button>
+
+                <div id="secret-panels-container" class="hidden space-y-4 mt-3">
+                    <div class="bg-[#1a0505] border border-red-900/40 rounded-2xl p-4 shadow-xl">
+                        <h3 class="text-sm font-black text-red-400 mb-3">🔪 마피아 살해 지목 현황 <span class="text-xs text-gray-500 font-normal">(재판 결과 발표 시 함께 처리)</span></h3>
+                        <div id="mafia-kill-status-container" class="space-y-1.5 text-xs">
+                            <p class="text-gray-500 italic text-center py-3">아직 등록된 마피아가 없습니다. 역할 배분 후 표시됩니다.</p>
+                        </div>
+                    </div>
+                    <div class="bg-[#031a10] border border-emerald-900/40 rounded-2xl p-4 shadow-xl">
+                        <h3 class="text-sm font-black text-emerald-400 mb-3">🩺 의사 보호 지정 현황 <span class="text-xs text-gray-500 font-normal">(마피아 살해를 막아줍니다)</span></h3>
+                        <div id="doctor-save-status-container" class="space-y-1.5 text-xs">
+                            <p class="text-gray-500 italic text-center py-3">아직 등록된 의사가 없습니다. 역할 배분 후 표시됩니다.</p>
+                        </div>
+                    </div>
+                    <div class="bg-[#0a1220] border border-slate-700/40 rounded-2xl p-4 shadow-xl">
+                        <h3 class="text-sm font-black text-slate-300 mb-3">📱 접속 현황 <span class="text-xs text-gray-500 font-normal">(기기 교체가 필요하면 이름을 눌러 해제)</span></h3>
+                        <div id="claimed-container" class="flex flex-wrap gap-1.5 text-xs"></div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ===== COURT PANEL ===== -->
+    <div id="court-panel" class="bg-gradient-to-b from-[#2b0d0d] to-[#120606] border-4 border-[#c89b3c] rounded-3xl p-6 hidden space-y-5 shadow-2xl">
+        <div class="text-center">
+            <span class="bg-red-950 text-red-400 text-sm font-black px-5 py-2 rounded-full border border-red-900/40">⚖️ 긴급 특별 재판</span>
+            <h3 class="text-2xl font-black text-white mt-3">피의 기소자 배심원 투표 실시간 집계</h3>
+        </div>
+        <div id="court-scales-container" class="space-y-4 max-w-4xl mx-auto"></div>
+        <div class="flex justify-center pt-2">
+            <button onclick="closeCourt()" class="bg-gradient-to-r from-[#9b1c1c] to-[#bd2c2c] text-white font-black px-10 py-4 rounded-xl text-base cursor-pointer shadow-lg active:scale-95">재판 결과 최종 선포 및 처형 집행</button>
+        </div>
+    </div>
+
+    <!-- ===== FINAL RESULT PANEL ===== -->
+    <div id="final-panel" class="hidden rounded-3xl p-8 shadow-2xl text-center space-y-6">
+        <div id="final-title" class="text-5xl font-black"></div>
+        <div id="final-subtitle" class="text-xl font-bold text-gray-300"></div>
+        <div id="final-mafia-list" class="bg-[#1a0505] border-2 border-red-800 rounded-2xl p-6 max-w-lg mx-auto"></div>
+        <button onclick="resetServerAll()" class="bg-slate-800 text-gray-300 font-bold py-3 px-8 rounded-xl text-sm cursor-pointer border border-gray-600">🔄 게임 다시 시작</button>
+    </div>
+
+</div>
+<script>
+// ===== 서버(API) 통신 =====
+// 모든 데이터 읽기/쓰기는 /api/teacher 로만 이루어집니다. (브라우저가 DB를 직접 건드리지 않음)
+const PW_KEY = 'conanTeacherPw';
+let teacherPw = sessionStorage.getItem(PW_KEY) || '';
+let S = { round: 1, timer: { running: false, endsAt: 0 }, courtStatus: { active: false, suspects: [] }, courtVotes: {},
+          students: {}, rawVotes: {}, mafiaKills: {}, doctorSaves: {}, hints: {}, claimed: [], gameResult: null };
+let serverOffset = 0;
+let pollTimer = null;
+const lastRendered = {};
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+
+function ensurePassword() {
+    if (teacherPw) return;
+    const p = prompt('교사 비밀번호를 입력하세요');
+    if (!p) throw new Error('비밀번호가 필요합니다.');
+    teacherPw = p.trim();
+    sessionStorage.setItem(PW_KEY, teacherPw);
+}
+
+async function api(action, extra = {}) {
+    ensurePassword();
+    const r = await fetch('/api/teacher', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: teacherPw, action, ...extra })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 401) {
+        sessionStorage.removeItem(PW_KEY); teacherPw = '';
+        clearInterval(pollTimer);
+        alert(data.error || '인증에 실패했습니다.');
+        location.reload();
+        throw new Error('auth');
+    }
+    if (!r.ok) throw new Error(data.error || '요청에 실패했습니다.');
+    return data;
+}
+
+async function act(action, extra) {
+    try { const res = await api(action, extra); await poll(); return res; }
+    catch (e) { if (e.message !== 'auth') alert('⚠️ ' + e.message); return null; }
+}
+
+async function poll() {
+    try {
+        const s = await api('state');
+        serverOffset = s.serverNow - Date.now();
+        S = s;
+        document.getElementById('phase-label').textContent = S.round === 1 ? '조사 시간: 5분' : '최후의 조사: 5분';
+        renderAll();
+    } catch (e) {
+        if (e.message === '비밀번호가 필요합니다.') {
+            clearInterval(pollTimer);
+            document.getElementById('phase-label').textContent = '🔒 새로고침(F5) 후 비밀번호를 입력하세요';
+        } else if (e.message !== 'auth') {
+            document.getElementById('phase-label').textContent = '⚠️ 서버 연결 실패: ' + e.message;
+        }
+    }
+}
+
+function renderIfChanged(key, data, fn) {
+    const j = JSON.stringify(data);
+    if (lastRendered[key] === j) return;
+    lastRendered[key] = j;
+    fn();
+}
+
+function renderAll() {
+    renderIfChanged('round', S.round, updateRoundDisplay);
+    renderIfChanged('top', [S.students, S.rawVotes], renderTopSuspects);
+    renderIfChanged('log', S.rawVotes, renderVoteLog);
+    renderIfChanged('kill', [S.students, S.mafiaKills], renderMafiaKillStatus);
+    renderIfChanged('save', [S.students, S.doctorSaves], renderDoctorSaveStatus);
+    renderIfChanged('claimed', [S.students, S.claimed], renderClaimed);
+    renderIfChanged('hints', S.hints, renderHints);
+    renderIfChanged('court', [S.courtStatus, S.courtVotes], renderCourt);
+    if (S.gameResult && document.getElementById('final-panel').classList.contains('hidden')) renderFinal(S.gameResult);
+}
+
+// ===== 타이머: 서버가 준 종료 시각(endsAt)으로 각 화면이 직접 계산 =====
+function tickTimer() {
+    const el = document.getElementById('display-timer');
+    const t = S.timer || {};
+    let sec = 300;
+    if (t.running) sec = Math.max(0, Math.ceil((t.endsAt - (Date.now() + serverOffset)) / 1000));
+    el.innerText = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
+}
+
+// ===== 라운드 표시 =====
+function updateRoundDisplay() {
+    const badge = document.getElementById('round-badge');
+    badge.className = 'round-badge';
+    if (S.round === 1) { badge.classList.add('r1'); badge.textContent = '📋 1라운드 수사 중'; }
+    else if (S.round === 2) { badge.classList.add('r2'); badge.textContent = '🔴 2라운드 수사 중'; }
+    else { badge.classList.add('final'); badge.textContent = '🏁 최종 결과'; }
+}
+
+// ===== TOP 3 용의자 =====
+function voteCounts() {
+    const counts = {};
+    Object.values(S.rawVotes || {}).forEach(votes => {
+        (Array.isArray(votes) ? votes : Object.values(votes || {})).forEach(n => { counts[n] = (counts[n] || 0) + 1; });
+    });
+    return counts;
+}
+
+function renderTopSuspects() {
+    const counts = voteCounts();
+    const container = document.getElementById('chart-container');
+    const list = Object.values(S.students)
+        .filter(s => counts[s.name] > 0)
+        .sort((a, b) => counts[b.name] - counts[a.name])
+        .slice(0, 3);
+    if (list.length === 0) {
+        container.innerHTML = `<p class="text-xs text-gray-500 italic text-center py-8">아직 지목된 용의자가 없습니다.</p>`;
+        return;
+    }
+    container.innerHTML = list.map((s, idx) => {
+        const n = counts[s.name];
+        const suspicion = Math.min(100, n * 20);
+        const rankColor = ['#fbbf24', '#94a3b8', '#b45309'][idx];
+        const isAlive = s.isAlive !== false;
+        return `
+            <div class="bg-[#0a1628] border ${isAlive ? 'border-[#223956]' : 'border-red-900/40'} rounded-xl p-3 relative ${!isAlive ? 'opacity-50' : ''}">
+                ${!isAlive ? '<div class="absolute top-1 right-2 text-red-500 font-black text-2xl leading-none">✕</div>' : ''}
+                <div class="flex items-center gap-2 mb-1.5">
+                    <span class="text-sm font-black" style="color:${rankColor}">#${idx + 1}</span>
+                    <span class="text-white font-black text-sm flex-1">${esc(s.name)}</span>
+                    <span class="${isAlive ? 'text-emerald-400' : 'text-red-500'} text-xs font-bold">${isAlive ? '🟢 생존' : '💀 탈락'}</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <div class="flex-1 bg-slate-800 rounded-full h-1.5"><div class="bg-red-500 h-1.5 rounded-full" style="width:${suspicion}%"></div></div>
+                    <span class="text-red-400 text-xs font-black">${n}표 (${suspicion}%)</span>
+                </div>
+            </div>`;
+    }).join('');
+}
+
+function renderVoteLog() {
+    const container = document.getElementById('vote-log-container');
+    const entries = Object.entries(S.rawVotes || {});
+    if (entries.length === 0) {
+        container.innerHTML = `<p class="text-xs text-gray-500 italic text-center py-8">수사기록 제출 대기 중...</p>`;
+        return;
+    }
+    container.innerHTML = entries.map(([voter, votes]) => {
+        const list = Array.isArray(votes) ? votes : Object.values(votes || {});
+        return `
+            <div class="bg-[#05090f] border border-[#223956]/60 rounded-lg p-2">
+                <div class="text-xs font-black text-blue-300 mb-0.5">🔍 ${esc(voter)}</div>
+                <div class="text-xs text-gray-400">→ ${list.map(v => `<span class="text-red-300 font-bold">${esc(v)}</span>`).join(', ') || '(미지목)'}</div>
+            </div>`;
+    }).join('');
+}
+
+// ===== 🔪 마피아 / 🩺 의사 현황 =====
+function renderMafiaKillStatus() {
+    const container = document.getElementById('mafia-kill-status-container');
+    const list = Object.values(S.students).filter(s => s.role === '마피아');
+    if (list.length === 0) { container.innerHTML = `<p class="text-gray-500 italic text-center py-3">아직 등록된 마피아가 없습니다. 역할 배분 후 표시됩니다.</p>`; return; }
+    container.innerHTML = list.map(m => {
+        const target = S.mafiaKills[m.name];
+        return `
+            <div class="bg-[#05090f] border border-red-900/30 rounded-lg px-3 py-2 flex justify-between items-center">
+                <span class="font-black text-red-300">🔴 ${esc(m.name)}${m.isAlive === false ? ' <span class="text-gray-500">(탈락)</span>' : ''}</span>
+                <span class="font-bold ${target ? 'text-white' : 'text-gray-500 italic'}">${target ? `→ ${esc(target)} 지목` : '미지목'}</span>
+            </div>`;
+    }).join('');
+}
+
+function renderDoctorSaveStatus() {
+    const container = document.getElementById('doctor-save-status-container');
+    const list = Object.values(S.students).filter(s => s.role === '의사');
+    if (list.length === 0) { container.innerHTML = `<p class="text-gray-500 italic text-center py-3">아직 등록된 의사가 없습니다. 역할 배분 후 표시됩니다.</p>`; return; }
+    container.innerHTML = list.map(d => {
+        const target = S.doctorSaves[d.name];
+        return `
+            <div class="bg-[#05090f] border border-emerald-900/30 rounded-lg px-3 py-2 flex justify-between items-center">
+                <span class="font-black text-emerald-300">🩺 ${esc(d.name)}${d.isAlive === false ? ' <span class="text-gray-500">(탈락)</span>' : ''}</span>
+                <span class="font-bold ${target ? 'text-white' : 'text-gray-500 italic'}">${target ? `→ ${esc(target)} 보호` : '미지정'}</span>
+            </div>`;
+    }).join('');
+}
+
+function renderClaimed() {
+    const container = document.getElementById('claimed-container');
+    const names = Object.keys(S.students);
+    if (names.length === 0) { container.innerHTML = '<span class="text-gray-500 italic">역할 배분 후 표시됩니다.</span>'; return; }
+    container.innerHTML = names.map(n => {
+        const on = S.claimed.includes(n);
+        return `<button data-name="${esc(n)}" class="claimed-btn px-2 py-1 rounded-lg border font-bold cursor-pointer ${on ? 'bg-emerald-900/40 border-emerald-700 text-emerald-300' : 'bg-[#05090f] border-[#223956] text-gray-500'}">${on ? '📱' : '⚪'} ${esc(n)}</button>`;
+    }).join('');
+    container.querySelectorAll('.claimed-btn').forEach(b => b.onclick = () => releaseName(b.dataset.name));
+}
+
+async function releaseName(name) {
+    if (!S.claimed.includes(name)) return;
+    if (!confirm(`${name}의 접속 기기 등록을 해제할까요?\n(학생이 다른 기기로 다시 로그인할 수 있게 됩니다)`)) return;
+    await act('releaseName', { name });
+}
+
+// ===== 재판 =====
+function renderCourt() {
+    const panel = document.getElementById('court-panel');
+    const container = document.getElementById('court-scales-container');
+    if (!S.courtStatus.active) { panel.classList.add('hidden'); return; }
+    panel.classList.remove('hidden');
+    container.innerHTML = (S.courtStatus.suspects || []).map(name => {
+        const d = S.courtVotes[name] || {};
+        const execute = d.execute || 0, save = d.save || 0;
+        const total = execute + save;
+        const exePct = total ? (execute / total) * 100 : 50;
+        const savePct = total ? (save / total) * 100 : 50;
+        return `
+            <div class="bg-[#05090f] p-4 rounded-2xl border-2 border-[#223956] space-y-2">
+                <div class="flex justify-between items-center">
+                    <span class="text-white font-black text-base">👤 <span class="text-red-400 underline">${esc(name)}</span></span>
+                    <div class="flex gap-4 text-sm font-black">
+                        <span class="text-red-500">💥 처형: ${execute}표</span>
+                        <span class="text-[#e0a96d]">🌿 면죄: ${save}표</span>
+                    </div>
+                </div>
+                <div class="w-full h-5 bg-slate-950 rounded-full overflow-hidden flex border border-[#223956]">
+                    <div class="bg-gradient-to-r from-red-700 to-red-500 transition-all" style="width:${exePct}%"></div>
+                    <div class="bg-gradient-to-r from-[#1b2b42] to-[#223956] transition-all" style="width:${savePct}%"></div>
+                </div>
+            </div>`;
+    }).join('');
+}
+
+async function extractAllSuspects() { await act('startCourt'); }
+
+async function closeCourt() {
+    const r = await act('closeCourt');
+    if (!r) return;
+    let msg = '⚖️ 재판 결과\n\n';
+    r.killed.forEach(k => { msg += `💀 ${k.name} → ${k.isMafia ? '🔴 마피아였습니다!' : '🔵 시민이었습니다...'}\n`; });
+    if (r.saved.length) msg += `\n🌿 생존: ${r.saved.join(', ')}`;
+    if (r.mafiaKilled.length) msg += `\n\n🔪 마피아에게 살해당한 학생: ${r.mafiaKilled.join(', ')}`;
+    if (r.doctorSaved.length) msg += `\n\n🩺 의사가 보호하여 생존: ${r.doctorSaved.join(', ')}`;
+    alert(msg);
+}
+
+// ===== 힌트 =====
+function renderHints() {
+    ['r1', 'r2'].forEach(r => {
+        const h = S.hints[r];
+        const disp = document.getElementById(`hint-${r}-display`);
+        const box = document.getElementById(`hint-box-${r}`);
+        if (h && h.revealed) {
+            disp.textContent = `💡 ${h.text}`;
+            disp.className = 'text-purple-200 text-xs font-bold';
+            box.classList.add('revealed');
+        } else {
+            disp.textContent = '🔒 아직 잠겨 있음';
+            disp.className = 'text-gray-500 text-xs font-bold italic';
+            box.classList.remove('revealed');
+        }
+    });
+}
+async function revealHint(round) { await act('revealHint', { round }); }
+
+// ===== 라운드 / 종료 / 타이머 =====
+async function advanceRound() {
+    if (S.round >= 2) { alert('이미 2라운드입니다. 결과 발표 버튼을 사용하세요.'); return; }
+    if (!confirm('1라운드를 종료하고 2라운드로 진행하시겠습니까?')) return;
+    if (await act('nextRound')) alert('2라운드 수사를 시작합니다! 수사 시작 버튼으로 타이머를 다시 시작하세요.');
+}
+
+async function endGame() {
+    if (!confirm('게임을 종료하고 최종 결과를 발표하시겠습니까?')) return;
+    const r = await act('endGame');
+    if (r) renderFinal(r);
+}
+
+function renderFinal(r) {
+    const alive = r.mafiaList.filter(m => m.alive);
+    const panel = document.getElementById('final-panel');
+    panel.className = `rounded-3xl p-8 shadow-2xl text-center space-y-6 ${r.mafiaWon ? 'victory-mafia' : 'victory-police'}`;
+    document.getElementById('final-title').innerHTML = r.mafiaWon
+        ? `<span class="text-red-400">🔴 마피아의 승리!</span>` : `<span class="text-emerald-400">🟢 경찰·시민의 승리!</span>`;
+    document.getElementById('final-subtitle').textContent = r.mafiaWon
+        ? `마피아 ${alive.length}명이 살아남았습니다. 사회를 지키지 못했습니다...`
+        : `마피아 ${r.mafiaList.length}명을 모두 검거했습니다! 정의가 승리했습니다!`;
+    document.getElementById('final-mafia-list').innerHTML = `
+        <div class="text-red-400 font-black text-lg mb-4">🕵️ 마피아 명단 공개</div>
+        ${r.mafiaList.map(m => `
+            <div class="flex items-center justify-between bg-[#2d0a0a] border border-red-900/60 rounded-xl px-4 py-3 mb-2">
+                <span class="text-white font-black">${esc(m.name)}</span>
+                <span class="${m.alive ? 'text-red-400' : 'text-gray-500'} font-black text-sm">${m.alive ? '😈 생존' : '💀 처형됨'}</span>
+            </div>`).join('')}`;
+    panel.scrollIntoView({ behavior: 'smooth' });
+}
+
+async function startTimer() { await act('startTimer', { seconds: 300 }); }
+
+// ===== 사건 유포 및 역할 배분 =====
+function num(id) { return parseInt(document.getElementById(id).value, 10) || 0; }
+
+async function generateGameData() {
+    const body = {
+        names: document.getElementById('input-students').value,
+        mafia: num('count-mafia'), police: num('count-police'), doctor: num('count-doctor'),
+        counts: {
+            hobby: [1, 2, 3, 4].map(i => num('num-hobby' + i)),
+            skill: [1, 2, 3, 4].map(i => num('num-skill' + i)),
+            job: [1, 2, 3, 4].map(i => num('num-job' + i)),
+        }
+    };
+    const r = await act('generate', body);
+    if (!r) return;
+    document.getElementById('final-panel').classList.add('hidden');
+    forceHideSecretPanels();
+    alert(`✅ 수사망 가동 완료!\n\n🔴 마피아: ${r.mafia.join(', ')}\n\n힌트1: ${r.hints.r1}\n힌트2: ${r.hints.r2}`);
+    const setupPanel = document.getElementById('setup-panel');
+    if (!setupPanel.classList.contains('hidden')) toggleSetupVisibility();
+}
+
+async function resetServerAll() {
+    if (!confirm('서버의 모든 게임 데이터를 초기화하시겠습니까?')) return;
+    if (!(await act('reset'))) return;
+    document.getElementById('final-panel').classList.add('hidden');
+    forceHideSecretPanels();
+    const setupPanel = document.getElementById('setup-panel');
+    if (setupPanel.classList.contains('hidden')) toggleSetupVisibility();
+    alert('서버 완전 리셋 완료!');
+}
+
+// ===== 화면 토글 =====
+function forceHideSecretPanels() {
+    document.getElementById('secret-panels-container').classList.add('hidden');
+    document.getElementById('secret-toggle-btn').innerText = '🔒 비밀 정보 보기 (교사만 클릭 — 화면 공유 중이면 누르지 마세요)';
+}
+
+function toggleSetupVisibility() {
+    const panel = document.getElementById('setup-panel');
+    const mainGrid = document.getElementById('main-grid');
+    const briefing = document.getElementById('briefing-panel');
+    const reopenBar = document.getElementById('setup-reopen-bar');
+    const isHidden = panel.classList.toggle('hidden');
+    mainGrid.classList.toggle('lg:grid-cols-3', !isHidden);
+    mainGrid.classList.toggle('lg:grid-cols-1', isHidden);
+    briefing.classList.toggle('lg:col-span-2', !isHidden);
+    reopenBar.classList.toggle('hidden', !isHidden);
+}
+
+function toggleSecretPanels() {
+    const panel = document.getElementById('secret-panels-container');
+    const btn = document.getElementById('secret-toggle-btn');
+    const isHidden = panel.classList.toggle('hidden');
+    btn.innerText = isHidden
+        ? '🔒 비밀 정보 보기 (교사만 클릭 — 화면 공유 중이면 누르지 마세요)'
+        : '🙈 비밀 정보 가리기 (지금 학생에게 보이는 중일 수 있어요!)';
+}
+
+// ===== 시작 =====
+updateRoundDisplay();
+poll();
+pollTimer = setInterval(poll, 2000);
+setInterval(tickTimer, 250);
+</script>
+</body>
+</html>

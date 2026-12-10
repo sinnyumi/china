@@ -1,0 +1,766 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>🕵️‍♂️ 명탐정 코난: 클래스 마피아 수사 수첩</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=Pretendard:wght@700;900&display=swap" rel="stylesheet">
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+    <script src="config.js"></script>
+    <style>
+        body { font-family: 'Pretendard', sans-serif; background: radial-gradient(circle at top, #15243a 0%, #090e15 100%); color: #f0f6fc; -webkit-font-smoothing: antialiased; }
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+        @keyframes scan { 0%, 100% { top: 0%; opacity: 0.3; } 50% { top: 100%; opacity: 1; } }
+        .scanner-line { animation: scan 2s infinite linear; }
+        .fp-base { fill: none; stroke: #2a3c54; stroke-width: 3.0; stroke-linecap: round; }
+        .fp-glow { fill: none; stroke: #e0a96d; stroke-width: 3.0; stroke-linecap: round; filter: drop-shadow(0 0 5px rgba(224,169,109,.9)); opacity: 0; transition: opacity .15s ease; }
+        .fp-glow.fp-on { opacity: 1; }
+        .fp-core-glow { fill: #e0a96d; filter: drop-shadow(0 0 8px rgba(224,169,109,.9)); opacity: 0; transition: opacity .15s ease; }
+        .fp-core-glow.fp-on { opacity: 1; }
+        select {
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23e0a96d' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat; background-position: right 0.6rem center; background-size: 1.1em; padding-right: 2rem !important;
+        }
+        .char-card-selected { border-color: #ef4444 !important; background-color: rgba(239, 68, 68, 0.15) !important; box-shadow: 0 0 15px rgba(239, 68, 68, 0.4); }
+        .round-pill { display:inline-flex; align-items:center; gap:6px; background:linear-gradient(135deg,#1b2b42,#223956); border:2px solid #e0a96d; color:#f8d36a; padding:4px 14px; border-radius:999px; font-size:11px; font-weight:900; letter-spacing:1px; }
+        .police-card { background:linear-gradient(135deg, rgba(14,165,233,.18), rgba(14,165,233,.05)); border:2px solid #38bdf8; border-radius:18px; box-shadow:0 0 20px rgba(56,189,248,.2); }
+        .mafia-card { background:linear-gradient(135deg, rgba(239,68,68,.18), rgba(239,68,68,.05)); border:2px solid #ef4444; border-radius:18px; box-shadow:0 0 20px rgba(239,68,68,.2); }
+        .doctor-card { background:linear-gradient(135deg, rgba(16,185,129,.18), rgba(16,185,129,.05)); border:2px solid #10b981; border-radius:18px; box-shadow:0 0 20px rgba(16,185,129,.2); }
+        .police-card.used, .mafia-card.used, .doctor-card.used { opacity:.6; border-color:#475569; box-shadow:none; }
+        .my-clue-bar { background:#090e15; border:1px solid #223956; border-radius:14px; padding:10px 12px; }
+    </style>
+</head>
+<body class="min-h-screen p-3 flex flex-col items-center justify-start max-w-md mx-auto select-none">
+
+    <div id="timer-bar" class="w-full bg-[#1b2b42]/95 border-2 border-[#b8860b]/40 rounded-2xl p-4 mb-4 flex justify-between items-center hidden shadow-2xl">
+        <div class="flex items-center space-x-2.5">
+            <span class="w-3 h-3 rounded-full bg-red-500 animate-pulse"></span>
+            <span class="text-sm font-black text-[#adbac7] tracking-wider">⏱️ 실시간 알리바이 수사 중</span>
+        </div>
+        <span id="global-timer" class="font-orbitron text-2xl font-black text-[#e0a96d] drop-shadow-[0_0_8px_rgba(224,169,109,0.5)]">05:00</span>
+    </div>
+
+    <!-- 🔁 라운드 표시 + 📌 내 단서 상단 고정바 -->
+    <div id="my-clue-bar" class="my-clue-bar w-full mb-4 hidden space-y-2">
+        <div class="flex items-center justify-between">
+            <span id="round-pill" class="round-pill">🔁 1라운드</span>
+            <span id="display-my-name-top" class="text-xs bg-[#142337] text-[#e0a96d] font-black px-3 py-1 rounded-lg border border-[#223956]"></span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+            <div class="bg-[#142337] p-1.5 rounded-lg border border-[#223956] text-center"><span class="text-gray-500 block">취미</span><span class="reveal-hobby-pin text-white font-bold"></span></div>
+            <div class="bg-[#142337] p-1.5 rounded-lg border border-[#223956] text-center"><span class="text-gray-500 block">능력</span><span class="reveal-skill-pin text-white font-bold"></span></div>
+        </div>
+        <div class="bg-[#142337] p-1.5 rounded-lg border border-[#223956] text-center text-[10px]">
+            <span class="text-gray-500">장래희망: </span><span class="reveal-job-pin text-white font-bold"></span>
+        </div>
+    </div>
+
+    <div class="w-full space-y-4 flex-1 flex flex-col justify-center">
+        <!-- 1단계: 로그인 -->
+        <div id="step-login" class="bg-[#101b2b] border-2 border-[#223956] rounded-3xl p-6 text-center space-y-6 shadow-2xl w-full">
+            <div class="space-y-2">
+                <div class="text-3xl">🕵️‍♂️</div>
+                <h1 class="text-2xl font-black font-orbitron text-[#e0a96d] tracking-widest">DETECTIVE MAFIA</h1>
+                <p class="text-xs text-[#adbac7] font-medium leading-relaxed">경찰청 데이터베이스 동기화를 위해<br>본인의 한국어 이름을 정확히 입력하세요.</p>
+            </div>
+            <div class="space-y-4">
+                <input type="text" id="student-name" class="w-full bg-[#090e15] border-2 border-[#2a476c] rounded-2xl p-4 text-white text-center font-black text-lg focus:outline-none focus:border-[#e0a96d] transition-all placeholder-gray-600" placeholder="이름 입력 (예: 남도일)">
+                <button id="login-btn" onclick="login()" disabled class="w-full bg-gradient-to-r from-[#9b1c1c] to-[#bd2c2c] text-white font-black py-4 rounded-2xl text-base transition-all shadow-xl cursor-pointer active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed">⏳ 서버 연결 중...</button>
+            </div>
+        </div>
+
+        <!-- 2단계: 지문인식 스캐너 패드 -->
+        <div id="step-scanner" class="bg-[#101b2b] border-2 border-[#223956] rounded-3xl p-4 hidden flex-1 flex flex-col items-center justify-between min-h-[80vh] shadow-2xl w-full">
+            <div class="text-center pt-2">
+                <h2 class="text-xl font-black text-[#e0a96d] font-orbitron tracking-wider">TARGET TRACKING</h2>
+                <p class="text-xs text-[#adbac7]">정체 식별을 위해 지문 모양을 <span class="text-red-400 font-bold underline">3초간 꾹 누르세요.</span></p>
+            </div>
+
+            <div id="touch-zone" class="relative w-full flex-1 max-h-[58vh] bg-[#05090f] border-2 border-[#e0a96d]/30 rounded-2xl flex items-center justify-center cursor-pointer select-none overflow-hidden my-4 active:border-[#e0a96d]">
+                <div id="laser" class="absolute left-0 w-full h-1.5 bg-[#e0a96d] shadow-[0_0_20px_#e0a96d] hidden scanner-line z-10"></div>
+
+                <svg id="fp-svg" class="w-full h-full max-w-[260px] max-h-[300px] p-4" viewBox="0 0 200 220">
+                    <circle cx="103" cy="155" r="92" fill="#101b2b" opacity="0.55"/>
+                    <circle cx="103" cy="155" r="68" fill="#142337" opacity="0.45"/>
+
+                    <!-- 항상 보이는 지문 윤곽 (대기 상태). 발광 레이어는 아래 스크립트가 이 경로들을 복제해 만듭니다. -->
+                    <g id="fp-base-group">
+                        <path class="fp-base" d="M 97.3,55.0 L 94.5,55.4 L 93.0,55.9 L 91.4,56.3 L 87.9,57.6 L 86.3,58.4 L 84.0,59.7 L 82.0,61.0 L 80.9,61.9 L 79.3,63.2 L 74.2,68.8 L 73.0,70.5 L 72.3,71.8 L 71.5,73.0 L 69.1,78.2 L 68.4,80.4 L 68.0,81.6 L 67.6,83.4 L 67.2,85.1 L 66.8,87.7 L 66.8,97.5 L 67.2,99.7 L 67.6,101.8 L 68.4,104.8 L 69.5,108.7 L 70.7,112.1 L 71.5,114.3 L 72.3,116.4 L 74.2,121.2 L 75.4,123.8 L 77.3,128.0 L 79.3,131.9 L 82.8,138.4 L 88.3,147.4 L 91.8,152.5 L 93.4,154.7 L 94.9,156.8 L 96.9,159.4 L 99.2,162.4 L 103.5,167.6 L 115.6,180.9 L 116.8,181.8 L 119.5,181.8 L 120.7,180.5 L 121.1,179.2 L 121.1,178.3 L 120.7,177.0 L 105.9,160.7 L 102.3,156.4 L 100.0,153.4 L 98.4,151.2 L 96.9,149.1 L 93.4,143.9 L 90.6,139.6 L 89.8,138.4 L 89.1,137.1 L 87.1,133.6 L 85.9,131.5 L 84.8,129.3 L 83.2,126.3 L 81.6,122.9 L 78.9,116.9 L 77.3,113.0 L 76.6,110.9 L 75.8,108.7 L 73.4,101.0 L 73.0,99.3 L 72.7,96.7 L 72.7,88.5 L 73.0,85.9 L 73.4,84.2 L 73.8,82.9 L 74.2,81.6 L 76.6,76.5 L 77.3,75.2 L 78.1,73.9 L 80.1,71.8 L 80.1,71.3 L 81.6,69.6 L 82.0,69.6 L 84.0,67.5 L 85.2,66.6 L 86.3,65.7 L 87.9,64.9 L 90.2,63.6 L 93.8,62.3 L 95.3,61.9 L 97.7,61.4 L 103.9,61.4 L 106.2,61.9 L 108.2,62.3 L 109.4,62.7 L 110.5,63.2 L 112.5,64.0 L 113.3,64.5 L 114.1,64.9 L 116.0,66.2 L 117.2,67.0 L 118.8,68.3 L 123.0,73.0 L 124.2,74.8 L 125.0,76.1 L 127.3,81.2 L 128.5,85.9 L 129.3,88.1 L 131.2,92.8 L 131.6,93.7 L 132.0,94.5 L 132.8,95.4 L 133.2,96.7 L 133.6,97.1 L 134.4,97.5 L 136.7,97.5 L 137.5,97.1 L 137.9,96.7 L 138.3,95.8 L 138.3,93.2 L 137.5,91.5 L 135.5,87.7 L 134.4,84.6 L 132.8,78.6 L 130.5,73.5 L 128.1,69.6 L 126.6,67.5 L 123.8,64.5 L 121.9,62.7 L 120.3,61.4 L 119.1,60.6 L 116.4,58.9 L 113.7,57.6 L 111.7,56.7 L 109.0,55.9 L 107.0,55.4 L 104.3,55.0 Z"/>
+                        <path class="fp-base" d="M 95.7,13.8 L 91.8,14.2 L 89.5,14.6 L 87.1,15.0 L 83.6,15.9 L 82.0,16.3 L 78.1,17.6 L 75.0,18.9 L 73.0,19.8 L 70.3,21.1 L 68.0,22.3 L 64.5,24.5 L 62.5,25.8 L 61.3,26.6 L 60.2,27.5 L 57.4,29.6 L 55.5,31.4 L 52.7,33.9 L 47.3,40.0 L 45.3,42.5 L 43.8,44.7 L 42.6,46.4 L 40.2,50.3 L 39.1,52.4 L 37.9,54.6 L 35.5,59.7 L 34.4,62.7 L 33.6,64.9 L 32.8,67.5 L 32.8,69.2 L 33.2,70.0 L 34.0,70.9 L 34.8,71.3 L 37.1,71.3 L 38.3,70.0 L 38.7,69.2 L 39.1,68.3 L 39.5,66.2 L 40.6,63.2 L 43.4,57.1 L 44.5,55.0 L 47.7,49.8 L 48.8,48.1 L 50.8,45.5 L 58.2,37.4 L 60.5,35.2 L 62.1,33.9 L 66.8,30.5 L 69.5,28.8 L 74.2,26.2 L 76.2,25.4 L 78.1,24.5 L 82.8,22.8 L 84.4,22.3 L 85.9,21.9 L 87.9,21.5 L 89.8,21.1 L 92.2,20.6 L 96.1,20.2 L 105.5,20.2 L 109.4,20.6 L 111.7,21.1 L 113.7,21.5 L 115.6,21.9 L 117.2,22.3 L 118.8,22.8 L 123.4,24.5 L 125.4,25.4 L 128.1,26.6 L 131.2,28.4 L 134.0,30.1 L 135.9,31.4 L 139.5,33.9 L 141.4,35.7 L 143.4,37.4 L 151.6,46.4 L 153.1,48.6 L 154.3,50.3 L 157.4,55.4 L 158.6,57.6 L 161.3,63.6 L 162.1,65.7 L 162.9,67.9 L 163.7,71.3 L 164.5,73.5 L 166.0,76.9 L 166.8,78.2 L 168.0,79.5 L 170.7,79.5 L 171.9,78.2 L 172.3,77.3 L 172.3,75.6 L 171.5,73.9 L 169.1,69.2 L 168.0,64.5 L 167.2,62.3 L 166.0,59.3 L 164.5,55.9 L 162.9,52.9 L 161.7,50.7 L 159.4,46.8 L 158.2,45.1 L 156.6,43.0 L 154.3,40.0 L 148.8,33.9 L 146.1,31.4 L 144.5,30.1 L 143.0,28.8 L 138.3,25.4 L 136.3,24.1 L 128.5,19.8 L 126.6,18.9 L 119.5,16.3 L 118.0,15.9 L 116.4,15.5 L 114.5,15.0 L 112.5,14.6 L 109.8,14.2 L 105.9,13.8 Z"/>
+                        <path class="fp-base" d="M 99.2,82.5 L 97.7,82.9 L 96.9,83.4 L 96.1,83.8 L 94.9,84.6 L 93.8,85.9 L 93.0,87.2 L 92.6,88.1 L 92.2,88.9 L 91.8,90.2 L 91.8,95.0 L 92.6,97.5 L 93.8,101.4 L 94.5,103.6 L 95.7,106.6 L 100.8,117.7 L 102.3,120.7 L 103.5,122.9 L 109.0,131.9 L 110.2,133.6 L 111.3,135.4 L 112.9,137.5 L 114.5,139.6 L 116.4,142.2 L 119.1,145.7 L 126.2,153.8 L 128.5,156.4 L 135.9,164.1 L 139.5,167.6 L 142.2,170.2 L 144.5,172.3 L 146.9,174.5 L 148.8,176.2 L 150.8,177.9 L 155.5,181.8 L 156.6,182.6 L 157.8,183.5 L 158.6,183.9 L 160.2,183.9 L 160.9,183.5 L 161.7,182.6 L 162.1,181.8 L 162.1,179.2 L 160.5,177.5 L 153.9,172.3 L 152.0,170.6 L 150.0,168.9 L 147.7,166.7 L 144.9,164.1 L 141.8,161.1 L 136.3,155.5 L 126.2,144.4 L 122.3,139.6 L 119.5,136.2 L 118.0,134.1 L 116.4,131.9 L 115.2,130.2 L 114.1,128.5 L 112.1,125.5 L 109.8,121.6 L 107.8,118.2 L 106.6,116.0 L 104.7,112.1 L 102.0,106.1 L 100.4,102.3 L 99.6,100.1 L 98.8,98.0 L 97.7,94.1 L 97.7,91.5 L 98.0,90.7 L 99.2,89.4 L 100.0,88.9 L 101.6,88.9 L 102.3,89.4 L 103.9,91.1 L 104.3,92.0 L 105.1,95.4 L 105.9,97.5 L 106.6,99.7 L 108.2,103.6 L 110.5,108.7 L 112.5,112.6 L 113.7,114.7 L 115.6,118.2 L 118.0,122.0 L 119.9,125.0 L 121.1,126.8 L 122.7,128.9 L 124.2,131.1 L 126.2,133.6 L 129.7,137.9 L 133.2,141.8 L 134.0,142.2 L 135.9,142.2 L 136.7,141.8 L 137.5,140.9 L 137.9,139.6 L 137.9,138.4 L 137.5,137.5 L 137.1,136.6 L 132.0,131.1 L 129.3,127.6 L 127.7,125.5 L 126.2,123.3 L 125.0,121.6 L 123.8,119.9 L 119.1,112.1 L 117.6,109.1 L 116.0,106.1 L 114.8,103.6 L 112.9,99.3 L 111.7,96.2 L 110.9,94.1 L 109.4,88.5 L 109.0,87.7 L 108.6,86.8 L 106.2,84.2 L 103.9,82.9 L 102.7,82.5 Z"/>
+                        <path class="fp-base" d="M 96.1,27.5 L 92.6,27.9 L 90.2,28.4 L 88.3,28.8 L 86.7,29.2 L 85.2,29.6 L 82.8,30.5 L 79.3,31.8 L 77.3,32.7 L 75.0,33.9 L 71.1,36.1 L 68.8,37.8 L 65.2,40.4 L 63.3,42.1 L 60.5,44.7 L 57.4,48.1 L 55.1,51.1 L 53.5,53.3 L 52.0,55.9 L 49.6,59.7 L 48.4,62.3 L 46.5,66.6 L 45.7,68.8 L 44.9,70.9 L 44.5,72.2 L 44.1,73.5 L 43.4,76.5 L 42.6,80.4 L 42.2,82.9 L 41.8,86.4 L 41.8,98.8 L 42.2,102.3 L 42.6,104.8 L 43.0,107.0 L 43.4,108.7 L 44.1,111.7 L 46.5,119.5 L 48.8,125.9 L 49.2,126.8 L 49.6,127.6 L 50.8,128.9 L 52.0,129.3 L 52.7,129.3 L 53.5,128.9 L 54.3,128.5 L 54.7,128.0 L 55.1,127.2 L 55.1,124.6 L 53.1,120.3 L 52.3,118.2 L 50.8,113.4 L 50.4,112.1 L 49.2,107.9 L 48.8,106.1 L 48.4,104.0 L 48.0,101.8 L 47.7,98.8 L 47.7,86.8 L 48.0,83.4 L 48.4,81.2 L 48.8,79.1 L 49.2,77.3 L 50.8,72.2 L 51.6,70.0 L 53.1,66.2 L 54.7,63.2 L 55.9,61.0 L 56.6,59.7 L 57.4,58.4 L 58.6,56.7 L 60.5,54.1 L 66.0,48.1 L 68.4,46.0 L 69.9,44.7 L 71.1,43.8 L 72.3,43.0 L 74.2,41.7 L 76.6,40.4 L 80.5,38.2 L 82.4,37.4 L 83.6,37.0 L 84.8,36.5 L 87.5,35.7 L 89.1,35.2 L 91.0,34.8 L 93.4,34.4 L 96.5,33.9 L 105.1,33.9 L 108.2,34.4 L 110.5,34.8 L 112.5,35.2 L 114.1,35.7 L 115.6,36.1 L 119.1,37.4 L 121.1,38.2 L 123.8,39.5 L 124.6,40.0 L 125.4,40.4 L 128.1,42.1 L 131.6,44.7 L 133.2,46.0 L 134.8,47.7 L 137.1,49.8 L 138.3,50.3 L 139.5,50.3 L 140.2,49.8 L 141.4,48.6 L 141.8,47.3 L 141.8,46.4 L 141.0,44.7 L 140.2,43.8 L 137.9,41.7 L 136.3,40.4 L 134.8,39.1 L 133.6,38.2 L 132.4,37.4 L 130.5,36.1 L 123.4,32.2 L 120.3,30.9 L 119.1,30.5 L 116.4,29.6 L 114.8,29.2 L 113.3,28.8 L 111.3,28.4 L 108.6,27.9 L 105.1,27.5 Z"/>
+                        <path class="fp-base" d="M 98.4,68.8 L 96.1,69.2 L 94.5,69.6 L 93.4,70.0 L 91.8,70.9 L 89.5,72.2 L 88.3,73.0 L 86.7,74.3 L 84.0,77.3 L 82.8,79.1 L 81.6,81.2 L 81.2,82.1 L 80.9,82.9 L 79.7,86.8 L 79.3,88.9 L 79.3,96.2 L 79.7,98.4 L 80.5,101.4 L 80.9,102.3 L 82.0,103.6 L 83.2,104.0 L 84.0,104.0 L 84.8,103.6 L 85.5,103.1 L 85.9,102.7 L 86.3,101.8 L 86.3,99.3 L 85.2,95.8 L 85.2,89.4 L 85.5,87.7 L 85.9,86.4 L 87.1,83.8 L 87.9,82.5 L 91.8,78.2 L 93.0,77.3 L 93.8,76.9 L 94.5,76.5 L 95.7,76.1 L 96.9,75.6 L 98.4,75.2 L 103.1,75.2 L 105.1,75.6 L 106.2,76.1 L 109.4,77.8 L 110.9,79.1 L 113.3,81.6 L 114.1,82.9 L 114.8,84.2 L 115.2,85.1 L 115.6,85.9 L 116.8,90.7 L 117.6,92.8 L 118.8,95.8 L 122.3,103.6 L 123.8,106.6 L 125.0,108.7 L 129.7,116.4 L 130.9,118.2 L 132.4,120.3 L 134.0,122.5 L 135.9,125.0 L 139.8,129.8 L 150.4,141.4 L 154.7,145.7 L 157.8,148.7 L 160.2,150.8 L 162.5,153.0 L 164.5,154.7 L 166.4,156.4 L 167.2,156.8 L 169.1,156.8 L 169.9,156.4 L 170.7,155.5 L 171.1,154.7 L 171.1,152.5 L 170.7,151.7 L 169.5,150.4 L 167.6,149.1 L 165.2,147.0 L 162.9,144.8 L 160.2,142.2 L 156.6,138.8 L 142.2,122.9 L 139.1,119.0 L 137.5,116.9 L 135.9,114.7 L 134.8,113.0 L 132.8,110.0 L 130.5,106.1 L 129.3,104.0 L 128.1,101.8 L 126.6,98.4 L 123.4,91.5 L 122.7,89.4 L 121.5,84.6 L 120.3,81.6 L 119.1,79.5 L 118.4,78.2 L 114.1,73.5 L 112.9,72.6 L 111.7,71.8 L 109.4,70.5 L 105.9,69.2 L 103.5,68.8 Z"/>
+                        <path class="fp-base" d="M 32.4,78.2 L 31.2,78.6 L 30.5,79.5 L 30.1,80.4 L 29.7,82.1 L 29.3,85.5 L 29.3,99.7 L 29.7,103.1 L 30.1,106.1 L 30.5,108.3 L 31.2,112.1 L 32.0,115.2 L 34.8,124.2 L 37.1,130.6 L 38.3,133.6 L 39.8,137.5 L 44.5,147.8 L 46.5,151.7 L 48.0,154.7 L 49.2,156.8 L 50.4,159.0 L 52.3,162.4 L 57.0,170.2 L 59.0,173.2 L 62.5,178.3 L 64.1,180.5 L 65.6,182.6 L 67.6,185.2 L 69.9,188.2 L 73.0,192.1 L 77.7,197.2 L 80.1,197.2 L 80.9,196.8 L 81.2,196.4 L 82.0,194.6 L 82.0,193.8 L 81.6,192.5 L 80.1,190.4 L 75.8,185.6 L 73.0,182.2 L 71.1,179.6 L 69.1,177.0 L 66.4,173.2 L 65.2,171.4 L 64.1,169.7 L 62.1,166.7 L 59.4,162.4 L 58.6,161.1 L 55.9,156.4 L 52.3,150.0 L 50.4,146.1 L 44.5,133.2 L 43.0,129.3 L 40.6,122.9 L 39.5,119.5 L 38.3,115.6 L 37.1,111.3 L 36.7,109.6 L 36.3,107.4 L 35.9,105.3 L 35.5,102.7 L 35.2,99.3 L 35.2,85.9 L 35.9,82.1 L 35.9,81.2 L 35.5,79.9 L 34.4,78.6 L 33.6,78.2 Z"/>
+                        <path class="fp-base" d="M 87.1,43.4 L 83.6,44.7 L 80.1,46.4 L 76.6,48.6 L 75.4,49.4 L 74.2,50.3 L 72.7,51.6 L 71.1,52.9 L 64.8,59.7 L 63.3,61.9 L 60.9,65.7 L 59.8,67.9 L 58.6,70.5 L 57.4,73.5 L 56.6,75.6 L 56.2,76.9 L 55.5,79.9 L 55.1,82.1 L 54.7,84.2 L 54.3,87.2 L 54.3,98.0 L 54.7,101.0 L 55.1,103.6 L 55.5,105.3 L 56.2,108.3 L 57.8,113.4 L 59.0,116.9 L 59.8,119.0 L 60.5,121.2 L 61.7,124.2 L 63.7,128.5 L 67.2,136.2 L 69.1,140.1 L 70.3,142.2 L 71.5,144.4 L 74.2,149.1 L 75.0,150.4 L 75.8,151.7 L 77.0,153.0 L 77.7,154.7 L 78.5,155.5 L 79.7,156.0 L 80.9,156.0 L 81.6,155.5 L 82.8,154.3 L 83.2,153.4 L 83.2,152.1 L 82.8,151.2 L 82.4,150.4 L 80.9,147.8 L 77.7,143.1 L 74.2,136.6 L 72.7,133.6 L 70.7,129.3 L 66.8,120.7 L 65.6,117.7 L 64.8,115.6 L 64.1,113.4 L 61.3,104.4 L 60.9,102.7 L 60.5,100.5 L 60.2,98.0 L 60.2,87.7 L 60.5,84.6 L 60.9,82.5 L 61.3,80.8 L 62.5,76.9 L 63.3,74.8 L 64.1,73.0 L 65.2,70.5 L 66.4,68.3 L 68.4,65.3 L 70.3,62.7 L 73.8,58.9 L 76.2,56.7 L 79.7,54.1 L 81.6,52.9 L 84.0,51.6 L 88.7,49.8 L 89.5,49.4 L 90.2,48.6 L 90.6,47.7 L 90.6,46.0 L 90.2,45.1 L 89.1,43.8 L 88.3,43.4 Z"/>
+                        <path class="fp-base" d="M 95.3,0.0 L 91.0,0.4 L 88.3,0.9 L 85.9,1.3 L 84.0,1.7 L 80.5,2.6 L 78.9,3.0 L 76.2,3.9 L 72.7,5.2 L 69.5,6.4 L 66.8,7.7 L 66.0,8.2 L 65.2,9.0 L 64.8,9.9 L 64.8,12.0 L 65.2,12.9 L 66.0,13.8 L 66.8,14.2 L 68.8,14.2 L 70.7,13.3 L 72.7,12.0 L 75.0,11.2 L 78.5,9.9 L 81.2,9.0 L 82.8,8.6 L 88.7,7.3 L 91.8,6.9 L 95.7,6.4 L 106.2,6.4 L 110.2,6.9 L 112.9,7.3 L 115.2,7.7 L 117.2,8.2 L 121.9,9.5 L 128.9,12.0 L 130.9,12.9 L 134.4,14.6 L 136.7,15.9 L 140.2,18.0 L 143.4,20.2 L 144.5,21.1 L 147.3,23.2 L 148.8,24.5 L 151.2,26.6 L 154.3,29.6 L 157.8,33.5 L 157.8,33.9 L 161.7,38.2 L 164.5,38.2 L 165.6,37.0 L 166.0,36.1 L 166.0,34.4 L 165.6,33.5 L 164.5,31.8 L 156.2,22.8 L 153.9,20.6 L 152.0,18.9 L 150.4,17.6 L 148.0,15.9 L 144.5,13.3 L 142.6,12.0 L 139.5,10.3 L 134.0,7.3 L 132.0,6.4 L 130.1,5.6 L 125.4,3.9 L 122.7,3.0 L 121.1,2.6 L 119.5,2.1 L 117.6,1.7 L 115.6,1.3 L 113.3,0.9 L 110.5,0.4 L 106.2,0.0 Z"/>
+                        <path class="fp-base" d="M 100.0,41.2 L 99.2,41.7 L 98.4,42.5 L 98.0,43.4 L 98.0,45.5 L 98.4,46.4 L 99.2,47.3 L 100.0,47.7 L 104.3,47.7 L 107.4,48.1 L 109.4,48.6 L 110.9,49.0 L 112.5,49.4 L 113.7,49.8 L 114.8,50.3 L 116.8,51.1 L 118.4,52.0 L 120.7,53.3 L 122.7,54.6 L 123.8,55.4 L 125.4,56.7 L 127.0,58.0 L 132.4,64.0 L 133.6,65.7 L 134.8,67.5 L 135.5,68.8 L 136.7,70.9 L 138.3,74.3 L 139.1,76.5 L 139.8,79.9 L 140.6,82.1 L 141.8,85.1 L 144.1,90.2 L 145.7,93.2 L 147.7,96.7 L 148.4,98.0 L 150.4,101.0 L 151.6,102.7 L 153.1,104.8 L 155.5,107.9 L 167.2,120.7 L 168.0,121.2 L 169.9,121.2 L 170.7,120.7 L 171.1,120.3 L 171.5,119.5 L 171.9,118.6 L 171.9,117.3 L 171.5,116.4 L 162.5,106.6 L 158.6,101.8 L 157.0,99.7 L 155.5,97.5 L 154.3,95.8 L 151.2,90.7 L 149.6,87.7 L 148.4,85.1 L 146.5,80.8 L 145.7,78.6 L 144.5,73.9 L 143.0,70.0 L 142.6,69.2 L 141.0,66.2 L 138.7,62.3 L 137.5,60.6 L 135.5,58.0 L 132.4,54.6 L 130.1,52.4 L 128.5,51.1 L 125.0,48.6 L 123.0,47.3 L 120.7,46.0 L 118.0,44.7 L 113.3,43.0 L 111.7,42.5 L 110.2,42.1 L 107.8,41.7 L 104.7,41.2 Z"/>
+                        <path class="fp-base" d="M 87.5,110.4 L 86.7,110.4 L 85.5,111.7 L 85.2,112.6 L 85.2,114.3 L 85.9,116.0 L 88.7,122.0 L 90.6,125.9 L 91.8,128.0 L 93.0,130.2 L 94.9,133.6 L 97.3,137.5 L 99.2,140.5 L 102.7,145.7 L 104.7,148.2 L 106.6,150.8 L 109.4,154.3 L 114.5,160.3 L 122.7,169.3 L 128.1,174.9 L 131.6,178.3 L 134.4,180.9 L 136.7,183.0 L 139.1,185.2 L 141.0,186.9 L 143.0,188.6 L 147.7,192.5 L 148.8,193.4 L 150.0,194.2 L 150.8,194.6 L 152.7,194.6 L 153.5,194.2 L 154.3,193.4 L 154.7,192.5 L 154.7,190.8 L 154.3,189.9 L 152.7,188.2 L 147.7,184.3 L 141.8,179.2 L 139.5,177.0 L 137.1,174.9 L 133.6,171.4 L 129.7,167.6 L 116.0,152.5 L 112.5,148.2 L 109.8,144.8 L 108.2,142.7 L 106.6,140.5 L 103.1,135.4 L 98.4,127.6 L 97.3,125.5 L 96.1,123.3 L 94.5,120.3 L 91.0,112.1 L 90.2,110.9 L 89.5,110.4 L 88.7,110.4 Z"/>
+                        <path class="fp-base" d="M 56.2,134.5 L 55.5,134.9 L 54.7,135.8 L 54.3,136.6 L 54.3,138.4 L 55.1,140.1 L 57.0,144.4 L 59.8,149.5 L 60.9,151.7 L 62.9,155.1 L 64.5,157.7 L 66.8,161.6 L 69.9,166.3 L 71.1,168.0 L 72.3,169.7 L 73.8,171.9 L 75.4,174.0 L 77.3,176.6 L 79.7,179.6 L 83.2,183.9 L 101.2,203.7 L 105.1,207.5 L 107.8,210.1 L 110.5,212.7 L 112.9,214.8 L 115.2,217.0 L 116.0,217.4 L 118.0,217.4 L 118.8,217.0 L 119.5,216.1 L 119.9,215.3 L 119.9,213.1 L 119.5,212.3 L 118.4,211.0 L 116.0,208.8 L 113.3,206.7 L 110.5,204.1 L 107.0,200.7 L 102.0,195.5 L 90.6,183.0 L 85.5,177.0 L 82.8,173.6 L 80.9,171.0 L 78.9,168.4 L 76.2,164.6 L 75.0,162.9 L 73.8,161.1 L 71.9,158.1 L 67.2,150.4 L 65.2,147.0 L 62.5,141.8 L 60.9,137.9 L 59.8,135.8 L 59.0,134.9 L 58.2,134.5 Z"/>
+                        <path class="fp-base" d="M 31.2,140.5 L 30.5,140.9 L 29.7,141.8 L 29.3,142.7 L 29.3,144.8 L 30.1,146.5 L 34.8,156.8 L 36.3,159.8 L 37.9,162.9 L 39.1,165.0 L 41.0,168.4 L 44.5,174.5 L 47.3,178.8 L 49.2,181.8 L 52.7,186.9 L 54.3,189.1 L 55.9,191.2 L 57.8,193.8 L 60.2,196.8 L 62.9,200.2 L 67.6,205.8 L 75.4,214.4 L 76.2,214.8 L 78.1,214.8 L 78.9,214.4 L 79.7,213.6 L 80.1,212.7 L 80.1,210.5 L 79.3,209.3 L 69.5,198.5 L 66.0,194.2 L 63.3,190.8 L 61.3,188.2 L 59.4,185.6 L 56.6,181.8 L 53.1,176.6 L 51.2,173.6 L 49.6,171.0 L 47.3,167.1 L 43.4,160.3 L 41.8,157.3 L 40.2,154.3 L 37.5,148.7 L 34.4,141.4 L 33.6,140.9 L 32.8,140.5 Z"/>
+                        <path class="fp-base" d="M 86.7,160.3 L 85.9,160.7 L 85.2,161.6 L 84.8,162.4 L 84.8,164.6 L 85.2,165.4 L 87.1,168.0 L 89.5,171.0 L 93.4,175.7 L 108.6,192.5 L 112.5,196.4 L 115.6,199.4 L 118.8,202.4 L 123.0,206.2 L 125.0,208.0 L 127.0,209.7 L 128.5,211.0 L 129.7,211.8 L 132.0,211.8 L 132.8,211.4 L 133.6,210.5 L 134.0,209.3 L 134.0,208.4 L 133.6,207.1 L 132.0,205.4 L 130.1,203.7 L 128.1,202.4 L 123.8,198.5 L 121.1,195.9 L 118.4,193.4 L 114.5,189.5 L 107.8,182.6 L 102.3,176.6 L 95.7,168.9 L 92.6,165.0 L 90.6,162.0 L 89.5,160.7 L 88.7,160.3 Z"/>
+                        <path class="fp-base" d="M 145.7,54.1 L 144.5,55.4 L 144.1,56.3 L 144.1,58.4 L 144.5,59.3 L 146.9,62.7 L 148.0,65.3 L 150.4,70.5 L 151.6,73.9 L 152.3,77.3 L 153.5,79.9 L 155.9,85.1 L 157.0,87.2 L 160.2,92.4 L 161.3,94.1 L 162.9,96.2 L 165.6,99.3 L 165.6,99.7 L 168.0,102.3 L 169.1,102.7 L 170.3,102.7 L 171.1,102.3 L 172.3,101.0 L 172.7,100.1 L 172.7,98.8 L 172.3,98.0 L 171.9,97.1 L 168.4,93.2 L 166.4,90.7 L 165.2,88.9 L 163.7,86.4 L 161.3,82.5 L 159.4,78.6 L 159.0,77.8 L 158.6,76.9 L 157.4,73.9 L 156.2,69.2 L 155.5,67.0 L 154.3,64.5 L 152.3,60.2 L 151.2,58.0 L 150.4,56.7 L 149.6,55.4 L 148.8,54.6 L 148.0,54.1 Z"/>
+                        <path class="fp-base" d="M 141.0,103.1 L 140.2,103.6 L 139.8,104.0 L 139.5,104.8 L 139.1,106.1 L 139.5,107.4 L 139.8,108.3 L 140.6,109.6 L 141.8,111.3 L 143.4,113.4 L 145.7,116.4 L 150.4,122.0 L 157.0,129.3 L 162.5,134.9 L 165.6,137.9 L 167.6,139.6 L 168.4,140.1 L 170.3,140.1 L 171.1,139.6 L 171.9,138.8 L 172.3,137.9 L 172.3,136.2 L 171.5,134.5 L 168.0,131.5 L 164.1,127.6 L 152.3,114.7 L 148.8,110.4 L 147.3,108.3 L 145.7,105.7 L 144.5,104.0 L 144.1,103.6 L 143.4,103.1 Z"/>
+                        <path class="fp-base" d="M 143.0,145.7 L 142.2,146.1 L 141.4,147.0 L 141.0,147.8 L 141.0,150.0 L 141.4,150.8 L 143.0,152.5 L 146.9,156.4 L 150.0,159.4 L 152.3,161.6 L 154.7,163.7 L 156.6,165.4 L 158.6,167.1 L 161.7,169.7 L 163.3,171.0 L 164.1,171.4 L 165.6,171.4 L 167.2,170.6 L 167.6,169.7 L 168.0,168.9 L 168.0,167.6 L 167.6,166.7 L 167.2,165.9 L 166.8,165.4 L 165.2,164.1 L 161.7,161.6 L 159.8,159.8 L 157.8,158.1 L 155.5,156.0 L 152.7,153.4 L 149.6,150.0 L 145.7,146.1 L 144.9,145.7 Z"/>
+                        <path class="fp-base" d="M 55.9,14.2 L 54.7,15.0 L 52.3,16.8 L 49.6,18.9 L 47.7,20.6 L 44.9,23.2 L 37.9,30.9 L 35.5,33.9 L 34.4,35.7 L 34.0,36.5 L 34.0,39.1 L 34.4,40.0 L 34.8,40.4 L 35.5,40.8 L 37.9,40.8 L 38.7,40.4 L 39.5,39.5 L 41.0,37.0 L 44.9,32.2 L 46.1,30.9 L 50.4,26.6 L 52.3,24.9 L 54.3,23.2 L 57.0,21.1 L 58.2,20.6 L 59.8,18.9 L 60.2,17.6 L 60.2,16.8 L 59.8,15.9 L 59.4,15.0 L 59.0,14.6 L 58.2,14.2 Z"/>
+                        <path class="fp-base" d="M 36.3,177.5 L 35.5,177.9 L 34.8,178.8 L 34.4,179.6 L 34.4,181.3 L 34.8,182.2 L 35.2,183.0 L 35.9,184.3 L 36.7,185.6 L 38.7,188.6 L 42.2,193.8 L 46.9,200.2 L 48.8,202.8 L 50.8,205.0 L 53.5,205.0 L 55.1,203.2 L 55.1,200.7 L 54.3,199.4 L 52.3,196.8 L 50.4,194.6 L 48.8,192.5 L 47.3,190.4 L 43.8,185.2 L 41.8,182.2 L 40.2,179.2 L 39.1,177.9 L 38.3,177.5 Z"/>
+                        <path class="fp-base" d="M 127.0,184.8 L 126.2,185.2 L 125.0,186.5 L 124.6,187.3 L 124.6,189.1 L 125.0,189.9 L 126.6,191.6 L 127.0,191.6 L 128.9,193.8 L 133.2,197.7 L 136.7,200.7 L 138.3,202.0 L 139.8,203.2 L 141.0,204.1 L 143.4,204.1 L 144.1,203.7 L 144.9,202.8 L 145.3,202.0 L 145.3,200.2 L 144.9,199.4 L 143.4,197.7 L 137.9,193.4 L 135.9,191.6 L 134.0,189.9 L 132.0,187.8 L 129.7,185.6 L 128.9,185.2 L 128.1,184.8 Z"/>
+                        <path class="fp-base" d="M 87.5,201.1 L 86.7,201.5 L 85.5,202.8 L 85.2,203.7 L 85.2,205.0 L 85.5,205.8 L 85.9,206.7 L 87.1,208.0 L 93.0,214.0 L 96.9,217.9 L 98.4,219.1 L 99.2,219.6 L 100.8,219.6 L 101.6,219.1 L 102.7,217.9 L 102.7,214.8 L 99.2,211.0 L 94.5,206.2 L 89.8,201.5 L 89.1,201.1 Z"/>
+                    </g>
+                    <g id="fp-glow-group">
+                        <path class="fp-core-glow" id="fp-core" d="M 97,108 C 100,105 106,107 105,112 C 104,116 99,117 97,114 C 95,112 95,109 97,108 Z"/>
+                    </g>
+                </svg>
+            </div>
+
+            <div class="pb-2">
+                <p id="scan-status" class="text-sm font-black text-[#adbac7]">지문 판독 센서 대기 중...</p>
+            </div>
+        </div>
+
+        <!-- 3단계: 빌드업 연출 -->
+        <div id="step-buildup" class="bg-[#090e15] border-2 border-[#223956] rounded-3xl p-12 text-center hidden flex-col items-center justify-center min-h-[400px] shadow-2xl">
+            <span class="w-4 h-4 rounded-full bg-red-600 animate-ping mb-6"></span>
+            <h2 class="text-2xl font-black text-white tracking-widest animate-pulse">사건 파일 매칭 중...</h2>
+        </div>
+
+        <!-- 4단계: 정체 최초 확인 창 -->
+        <div id="step-reveal" class="bg-[#101b2b] border-2 border-red-900/50 rounded-3xl p-5 hidden space-y-5 shadow-2xl">
+            <div class="text-center space-y-2">
+                <h2 id="role-title" class="text-2xl font-black px-6 py-4 rounded-2xl inline-block font-orbitron tracking-wide shadow-2xl border-2">🚨 프로필 로드</h2>
+                <p class="text-sm text-red-500 font-black animate-pulse">⚠️ 주의: 역할이 노출되지 않게 한 손으로 가리세요!</p>
+            </div>
+
+            <div class="bg-[#090e15] border border-[#223956] rounded-xl p-4 space-y-2.5 shadow-inner">
+                <h3 class="text-[#e0a96d] text-xs font-black flex items-center">🔍 내 수사 파일 (친구 질문 시 대답할 것)</h3>
+                <div class="grid grid-cols-2 gap-2 text-xs">
+                    <div class="bg-[#142337] p-2.5 rounded-lg border border-[#223956]"><span class="text-gray-400 block text-[10px] mb-0.5">취미</span><span class="reveal-hobby text-white font-bold text-sm"></span></div>
+                    <div class="bg-[#142337] p-2.5 rounded-lg border border-[#223956]"><span class="text-gray-400 block text-[10px] mb-0.5">희망 능력</span><span class="reveal-skill text-white font-bold text-sm"></span></div>
+                    <div class="bg-[#142337] p-2.5 rounded-lg border border-[#223956] col-span-2"><span class="text-gray-400 block text-[10px] mb-0.5">장래희망</span><span class="reveal-job text-white font-bold text-sm leading-tight"></span></div>
+                </div>
+            </div>
+            <p id="role-tip" class="text-xs text-[#f0f6fc] bg-[#1b2b42] p-3.5 rounded-xl border border-[#223956] leading-relaxed font-semibold shadow-sm"></p>
+            <div id="mafia-teammates-box" class="hidden bg-[#1a0505] border border-red-700/50 rounded-xl p-3.5 space-y-1.5">
+                <h3 class="text-xs font-black text-red-400 flex items-center gap-1.5">🤝 동료 마피아</h3>
+                <p id="mafia-teammates-list" class="text-sm font-bold text-red-200"></p>
+            </div>
+            <button onclick="goInvestigation()" class="w-full bg-gradient-to-r from-[#e0a96d] to-[#b8860b] text-slate-900 font-black py-4 rounded-2xl text-base shadow-lg cursor-pointer">🕶️ 정체 확인 완료 (화면 감추기)</button>
+        </div>
+
+        <!-- 5단계: 세로 수사 기록지 -->
+        <div id="step-sheet" class="bg-[#101b2b] border-2 border-[#223956] rounded-3xl p-4 hidden space-y-5 shadow-2xl">
+            <div class="border-b border-[#223956] pb-2 flex justify-between items-center">
+                <h1 class="text-base font-black text-white tracking-tight flex items-center">🔎 명탐정 수사기록지</h1>
+                <span id="display-my-name" class="text-xs bg-[#090e15] text-[#e0a96d] font-black px-3 py-1 rounded-lg border border-[#223956]"></span>
+            </div>
+
+            <!-- ⚡ 경찰 전용 -->
+            <div id="police-ability-card" class="police-card p-3.5 space-y-2.5 hidden">
+                <h3 class="text-xs font-black text-cyan-300 flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-cyan-400 mr-1.5"></span> ⚡ 경찰 능력: 마피아 여부 확인 (라운드당 1회)</h3>
+                <div class="flex items-center gap-2">
+                    <select id="police-target-select" class="bg-[#142337] border border-[#223956] rounded-lg p-2 flex-1 text-white font-bold text-xs focus:outline-none"><option value="">용의자 선택</option></select>
+                    <button onclick="usePoliceAbility()" id="police-use-btn" class="bg-cyan-700 hover:bg-cyan-600 text-white font-black px-3 py-2 rounded-lg text-xs cursor-pointer shadow-md whitespace-nowrap">확인 요청</button>
+                </div>
+                <p id="police-result-box" class="hidden text-xs bg-[#05090f] border border-cyan-700/40 rounded-lg p-2.5 font-bold text-cyan-200"></p>
+            </div>
+
+            <!-- 🔪 마피아 전용 -->
+            <div id="mafia-ability-card" class="mafia-card p-3.5 space-y-2.5 hidden">
+                <h3 class="text-xs font-black text-red-300 flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-red-400 mr-1.5"></span> 🔪 마피아 능력: 제거 대상 지목 (라운드당 1회)</h3>
+                <div class="flex items-center gap-2">
+                    <select id="mafia-target-select" class="bg-[#142337] border border-[#223956] rounded-lg p-2 flex-1 text-white font-bold text-xs focus:outline-none"><option value="">제거할 대상 선택</option></select>
+                    <button onclick="useMafiaAbility()" id="mafia-use-btn" class="bg-red-700 hover:bg-red-600 text-white font-black px-3 py-2 rounded-lg text-xs cursor-pointer shadow-md whitespace-nowrap">제거 대상 지목</button>
+                </div>
+                <p id="mafia-result-box" class="hidden text-xs bg-[#05090f] border border-red-700/40 rounded-lg p-2.5 font-bold text-red-200"></p>
+            </div>
+
+            <!-- 🩺 의사 전용 -->
+            <div id="doctor-ability-card" class="doctor-card p-3.5 space-y-2.5 hidden">
+                <h3 class="text-xs font-black text-emerald-300 flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5"></span> 🩺 의사 능력: 보호 대상 지정 (라운드당 1회)</h3>
+                <div class="flex items-center gap-2">
+                    <select id="doctor-target-select" class="bg-[#142337] border border-[#223956] rounded-lg p-2 flex-1 text-white font-bold text-xs focus:outline-none"><option value="">보호할 대상 선택</option></select>
+                    <button onclick="useDoctorAbility()" id="doctor-use-btn" class="bg-emerald-700 hover:bg-emerald-600 text-white font-black px-3 py-2 rounded-lg text-xs cursor-pointer shadow-md whitespace-nowrap">보호 대상 지정</button>
+                </div>
+                <p id="doctor-result-box" class="hidden text-xs bg-[#05090f] border border-emerald-700/40 rounded-lg p-2.5 font-bold text-emerald-200"></p>
+            </div>
+
+            <div class="space-y-4">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-xs font-black text-gray-300 tracking-wider flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-[#e0a96d] mr-1.5"></span> [활동 1] 알리바이 추리 메모 (최대 8명 조율)</h2>
+                    <button onclick="addInterviewCard()" class="bg-[#1b2b42] text-[#e0a96d] font-black px-2.5 py-1.5 rounded-xl text-[11px] border border-[#223956] cursor-pointer">+ 용의자 추가</button>
+                </div>
+                <div id="interview-card-container" class="space-y-3"></div>
+            </div>
+
+            <div class="bg-[#090e15] p-3.5 rounded-2xl border border-[#223956] space-y-3">
+                <h3 class="text-xs font-black text-red-400 flex items-center"><span class="w-1.5 h-1.5 rounded-full bg-red-400 mr-1.5"></span> [활동 2] 마피아 캐릭터 즉결 지목 (최대 3명 터치 선택)</h3>
+                <div id="vote-checkboxes-grid" class="grid grid-cols-4 gap-2 pt-1"></div>
+            </div>
+
+            <p id="submit-status-banner" class="text-center text-xs font-black py-2 rounded-xl bg-[#1b2b42] text-[#e0a96d] border border-[#223956]">⏳ 조사 시간이 끝나면 제출할 수 있습니다</p>
+            <button onclick="submitInvestigation()" id="submit-investigation-btn" disabled class="w-full bg-gradient-to-r from-[#9b1c1c] to-[#bd2c2c] text-white font-black py-4 rounded-2xl text-base shadow-xl cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed">🎯 수사 자료 제출 (제출 완료)</button>
+        </div>
+    </div>
+
+    <!-- 법정 재판 모달 -->
+    <div id="modal-court" class="fixed inset-0 bg-black/92 backdrop-blur-md flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-[#101b2b] border-2 border-red-900 rounded-3xl p-5 text-center space-y-5 max-w-xs w-full shadow-2xl">
+            <div class="space-y-1">
+                <span class="text-3xl block animate-bounce">🕵️‍♂️</span>
+                <h2 class="text-lg font-black text-red-500 font-orbitron tracking-wider">법정 배심원 즉결 심사</h2>
+                <span id="court-progress-badge" class="inline-block text-[10px] bg-red-950 text-red-400 px-2.5 py-0.5 rounded-full font-black border border-red-900/40">용의자 1/1</span>
+            </div>
+            <div class="bg-[#090e15] p-4 rounded-xl border border-[#223956] shadow-inner">
+                <span class="text-[10px] text-gray-400 font-black block mb-0.5">피의 기소 대상 학생</span>
+                <span id="current-suspect-focus-name" class="text-2xl font-black text-white tracking-wide">홍길동</span>
+            </div>
+            <p class="text-xs text-gray-300 font-bold leading-relaxed px-1">위 학생이 알리바이를 위조한 마피아가 맞습니까? <br>배심원 판결을 투표해 주세요.</p>
+            <div class="grid grid-cols-2 gap-2.5 pt-0.5">
+                <button onclick="handleIndividualJudgement('execute')" class="bg-gradient-to-b from-red-800 to-red-600 text-white font-black py-3 rounded-xl text-xs cursor-pointer shadow-lg">💥 처형 (処刑)</button>
+                <button onclick="handleIndividualJudgement('save')" class="bg-gradient-to-b from-[#1b2b42] to-[#223956] text-[#e0a96d] font-black py-3 rounded-xl text-xs cursor-pointer shadow-lg border border-[#e0a96d]/20">🌿 살리기 (救出)</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="modal-dead" class="fixed inset-0 bg-[#090e15]/98 flex flex-col items-center justify-center z-50 hidden">
+        <div class="text-center space-y-3 max-w-xs px-4">
+            <span class="text-5xl block animate-pulse">👁️‍🗨️</span>
+            <h2 class="text-2xl font-black text-red-600 font-orbitron tracking-widest">CASE CLOSED</h2>
+            <p class="text-xs text-gray-400 font-bold leading-relaxed">당신은 탈락 처리되었습니다.<br>이 단말은 원천 봉쇄 처리됩니다.</p>
+        </div>
+    </div>
+
+    <div id="modal-ended" class="fixed inset-0 bg-black/95 flex flex-col items-center justify-center z-50 hidden p-4">
+        <div class="text-center space-y-4 max-w-xs px-4">
+            <span id="ended-emoji" class="text-5xl block">🏆</span>
+            <h2 id="ended-title" class="text-2xl font-black font-orbitron tracking-widest">게임 종료</h2>
+            <p id="ended-subtitle" class="text-xs text-gray-300 font-bold leading-relaxed"></p>
+            <div class="bg-[#101b2b] border border-[#223956] rounded-xl p-3">
+                <span class="text-[10px] text-gray-500 font-black block mb-1">🚨 마피아 명단</span>
+                <p id="ended-mafia-list" class="text-base font-black text-red-400"></p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ================================================================
+        // 학생 화면: 공개 정보(라운드·타이머·생존자 명단·신호)만 Firebase에서 "읽기" 하고,
+        // 내 역할·단서·능력 사용은 모두 서버 API(/api/*)를 통해서만 주고받습니다.
+        // ================================================================
+        firebase.initializeApp({ databaseURL: window.APP_CONFIG.firebaseDatabaseURL });
+        const db = firebase.database();
+
+        const NAME_KEY = 'conanMafiaMyName';
+        const TOKEN_KEY = 'conanMafiaToken';
+
+        let myName = "", myToken = "", myData = null;
+        let extra = { teammates: [], police: null, mafiaKill: null, doctorSave: null };
+        let publicStudents = {};           // { 이름: {name, isAlive} } - 역할 정보 없음
+        let cluesPool = { hobby: [], skill: [], job: [] };
+        let currentRound = 1;
+        let gameResultData = null;
+        let timerData = { running: false, endsAt: 0 };
+        let serverOffset = 0;
+        let timerEnded = false, lastTimerEnded = null, submittedThisRound = false;
+        let signalListenerReady = false;
+        let scanProgress = 0, scanInterval = null;
+        let fpLines = [], fpLineLengths = [], fpCore = null, fpReady = false;
+        let courtSuspectsQueue = [], currentQueueIndex = 0;
+        let selectedSuspects = [];
+
+        // 🀄 화면에는 한어병음으로 표시 (데이터 값은 한국어 원본 유지)
+        const PINYIN_MAP = {
+            "요리": "zuò cài", "노래": "chàng gē", "영상촬영": "pāi shìpín", "영화감상": "kàn diànyǐng",
+            "축구": "tī zúqiú", "탁구": "dǎ pīngpāngqiú", "농구": "dǎ lánqiú", "태극권": "dǎ tàijíquán",
+            "운동선수": "yùndòngyuán", "의사": "yīshēng", "인플루언서": "wǎnghóng", "작가": "zuòjiā"
+        };
+        const toPinyin = (k) => PINYIN_MAP[k] || k;
+
+        const svgStudentCardSilhouette = `<svg viewBox="0 0 100 100" class="w-full h-full text-[#03060a] bg-[#0c1520] rounded-lg" fill="currentColor">
+            <path d="M 50 15 C 38 15 35 24 33 34 C 23 35 15 37 5 42 C 10 44 20 44 32 44 C 31 49 30 55 35 63 C 25 66 18 70 12 76 C 18 78 22 72 32 70 C 31 78 35 83 50 83 C 65 83 69 78 68 70 C 78 72 82 78 88 76 C 82 70 75 66 65 63 C 70 55 69 49 68 44 C 80 44 90 44 95 42 C 85 37 77 35 67 34 C 65 24 62 15 50 15 Z M 15 48 C 22 48 28 46 32 44 C 33 50 36 58 40 64 C 30 67 20 72 15 78 C 12 75 13 60 15 48 Z M 85 48 C 87 60 88 75 85 78 C 80 72 70 67 60 64 C 64 58 67 50 68 44 C 72 46 78 48 85 48 Z M 35 66 C 42 68 45 74 50 80 C 55 74 58 68 65 66 C 63 74 58 84 50 88 C 42 84 37 74 35 66 Z M 12 82 C 25 84 38 85 50 85 C 62 85 75 84 88 82 C 92 89 95 96 95 100 H 5 H 5 Z"/>
+        </svg>`;
+
+        // ===== 서버 API 호출 =====
+        async function api(path, payload = {}) {
+            const r = await fetch('/api/' + path, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ name: myName, token: myToken, ...payload })
+            });
+            const data = await r.json().catch(() => ({}));
+            if (!r.ok) throw new Error(data.error || '요청에 실패했습니다.');
+            return data;
+        }
+
+        function applyMe(res) {
+            myData = res.me;
+            extra = { teammates: res.teammates || [], police: res.police, mafiaKill: res.mafiaKill, doctorSave: res.doctorSave };
+            if (!myData.isAlive) { closeAllOverlaysForDeath(); return; }
+            renderAbilityCards();
+            refreshPinnedClueBar();
+        }
+
+        async function refreshMe() {
+            if (!myName || !myToken) return;
+            try { applyMe(await api('me')); } catch (e) { console.warn(e.message); }
+        }
+
+        // ===== 공개 데이터 구독 (읽기 전용) =====
+        db.ref('publicStudents').on('value', (snap) => {
+            publicStudents = snap.val() || {};
+            const btn = document.getElementById('login-btn');
+            if (!document.getElementById('step-login').classList.contains('hidden')) { btn.disabled = false; btn.innerText = '수사 동기화 시작'; }
+            if (myName && publicStudents[myName] && publicStudents[myName].isAlive === false) { closeAllOverlaysForDeath(); return; }
+            if (myName) { renderCharacterGrid(); refreshMe(); }
+        });
+        setTimeout(() => {  // 공개 DB 연결이 늦어도 로그인은 가능하게
+            const btn = document.getElementById('login-btn');
+            if (btn.disabled && !document.getElementById('step-login').classList.contains('hidden')) { btn.disabled = false; btn.innerText = '수사 동기화 시작'; }
+        }, 3000);
+
+        db.ref('cluesPool').on('value', (snap) => { if (snap.val()) cluesPool = snap.val(); });
+        db.ref('gameResult').on('value', (snap) => { gameResultData = snap.val(); });
+        db.ref('.info/serverTimeOffset').on('value', (snap) => { serverOffset = snap.val() || 0; });
+        db.ref('round').on('value', (snap) => {
+            currentRound = snap.val() || 1;
+            document.getElementById('round-pill').innerText = `🔁 ${currentRound}라운드`;
+            if (myName) refreshMe();
+        });
+
+        // ===== 타이머: 서버가 정한 종료 시각 기준으로 계산 =====
+        db.ref('timer').on('value', (snap) => { timerData = snap.val() || { running: false, endsAt: 0 }; tickTimer(); });
+        function tickTimer() {
+            const bar = document.getElementById('timer-bar');
+            if (timerData.running) {
+                bar.classList.remove('hidden');
+                const rem = Math.max(0, Math.ceil((timerData.endsAt - (Date.now() + serverOffset)) / 1000));
+                document.getElementById('global-timer').innerText = `${String(Math.floor(rem / 60)).padStart(2, '0')}:${String(rem % 60).padStart(2, '0')}`;
+                timerEnded = rem <= 0;
+            } else {
+                bar.classList.add('hidden');
+                timerEnded = false;
+            }
+            if (timerEnded !== lastTimerEnded) { lastTimerEnded = timerEnded; updateSubmitButtonState(); }
+        }
+        setInterval(tickTimer, 500);
+
+        // ===== 교사 신호 =====
+        db.ref('signal').on('value', (snap) => {
+            const v = snap.val();
+            const sig = v && v.type;
+            const isInitialFetch = !signalListenerReady;
+            signalListenerReady = true;
+
+            // 페이지를 열 때 DB에 남아 있던 과거 RESET_ALL로는 새로고침하지 않는다 (무한 새로고침 방지)
+            if (sig === 'RESET_ALL') {
+                if (!isInitialFetch) { localStorage.removeItem(NAME_KEY); localStorage.removeItem(TOKEN_KEY); location.reload(); }
+                return;
+            }
+            if (sig === 'START_COURT') {
+                db.ref('courtStatus').once('value', (s) => {
+                    const c = s.val();
+                    if (c && c.active && c.suspects) initSequentialCourt(c.suspects);
+                });
+            }
+            if (sig === 'RESET_ROUND' || sig === 'START_ROUND2') {
+                document.getElementById('modal-court').classList.add('hidden');
+                if (myName) { rebuildInterviewSheet(); refreshMe(); }
+            }
+            if (sig === 'GAME_OVER') {
+                document.getElementById('modal-court').classList.add('hidden');
+                showEndedModal();
+            }
+        });
+
+        function closeAllOverlaysForDeath() {
+            document.getElementById('modal-court').classList.add('hidden');
+            document.getElementById('step-sheet').classList.add('hidden');
+            document.getElementById('my-clue-bar').classList.add('hidden');
+            document.getElementById('modal-dead').classList.remove('hidden');
+        }
+
+        // ===== 지문 스캐너 =====
+        function setupFingerprintLines() {
+            if (fpReady) return;
+            // 윤곽선(base)을 복제해 발광(glow) 레이어를 만든다
+            const base = document.getElementById('fp-base-group');
+            const glowG = document.getElementById('fp-glow-group');
+            fpCore = document.getElementById('fp-core');
+            base.querySelectorAll('path').forEach((p) => {
+                const c = p.cloneNode(true);
+                c.setAttribute('class', 'fp-glow fp-ring');
+                glowG.insertBefore(c, fpCore);
+            });
+            fpLines = Array.from(document.querySelectorAll('.fp-ring'));
+            fpLineLengths = fpLines.map(p => p.getTotalLength());
+            fpLines.forEach((p, i) => {
+                p.style.strokeDasharray = `${fpLineLengths[i]}`;
+                p.style.strokeDashoffset = `${fpLineLengths[i]}`;
+            });
+            fpReady = true;
+        }
+
+        function setFingerprintProgress(pct) {
+            const n = fpLines.length;
+            fpLines.forEach((p, i) => {
+                const ringStart = (i / n) * 60;
+                const ringSpan = 100 - ringStart;
+                const ringPct = Math.max(0, Math.min(100, ((pct - ringStart) / ringSpan) * 100));
+                p.style.strokeDashoffset = `${fpLineLengths[i] * (1 - ringPct / 100)}`;
+                p.classList.toggle('fp-on', ringPct > 2);
+            });
+            if (fpCore) fpCore.classList.toggle('fp-on', pct >= 99);
+        }
+
+        async function login() {
+            const rawInput = document.getElementById('student-name').value.trim();
+            if (!rawInput) { alert("이름을 입력해 주세요."); return; }
+            const savedName = localStorage.getItem(NAME_KEY);
+            if (savedName && savedName !== rawInput) {
+                alert("이 기기는 이미 '" + savedName + "'(으)로 등록되어 있습니다.\n교사가 초기화해야 다른 이름으로 접속할 수 있습니다.");
+                return;
+            }
+            const btn = document.getElementById('login-btn');
+            btn.disabled = true;
+            myName = rawInput;
+            myToken = localStorage.getItem(TOKEN_KEY) || '';
+            try {
+                const res = await api('login');
+                myToken = res.token;
+                localStorage.setItem(NAME_KEY, myName);
+                localStorage.setItem(TOKEN_KEY, myToken);
+                myData = res.me;
+                extra = { teammates: res.teammates || [], police: res.police, mafiaKill: res.mafiaKill, doctorSave: res.doctorSave };
+            } catch (e) {
+                alert(e.message);
+                myName = ""; myToken = "";
+                btn.disabled = false;
+                return;
+            }
+            btn.disabled = false;
+            if (!myData.isAlive) { document.getElementById('modal-dead').classList.remove('hidden'); return; }
+
+            document.getElementById('step-login').classList.add('hidden');
+            document.getElementById('step-scanner').classList.remove('hidden');
+            setupFingerprintLines();
+            bindScannerEvents();
+        }
+
+        function bindScannerEvents() {
+            const zone = document.getElementById('touch-zone');
+            zone.onmousedown = startScan; zone.onmouseup = stopScan; zone.onmouseleave = stopScan;
+            zone.ontouchstart = (e) => { e.preventDefault(); startScan(); };
+            zone.ontouchend = (e) => { e.preventDefault(); stopScan(); };
+        }
+
+        function startScan() {
+            document.getElementById('laser').classList.remove('hidden');
+            document.getElementById('scan-status').innerText = "알리바이 데이터 코드 스캔 중...";
+            clearInterval(scanInterval);
+            scanInterval = setInterval(() => {
+                scanProgress += 5; setFingerprintProgress(scanProgress);
+                if (scanProgress >= 100) { clearInterval(scanInterval); triggerBuildup(); }
+            }, 150);
+        }
+
+        function stopScan() {
+            if (scanProgress < 100) {
+                clearInterval(scanInterval); scanProgress = 0;
+                setFingerprintProgress(0);
+                document.getElementById('laser').classList.add('hidden');
+                document.getElementById('scan-status').innerText = "스캔 실패! 지문을 유지하세요.";
+            }
+        }
+
+        function triggerBuildup() {
+            document.getElementById('step-scanner').classList.add('hidden');
+            document.getElementById('step-buildup').classList.remove('hidden');
+            setTimeout(() => {
+                document.getElementById('step-buildup').classList.add('hidden');
+                document.getElementById('step-reveal').classList.remove('hidden');
+
+                document.querySelectorAll('.reveal-hobby').forEach(el => el.innerText = toPinyin(myData.profile.hobby));
+                document.querySelectorAll('.reveal-skill').forEach(el => el.innerText = toPinyin(myData.profile.skill));
+                document.querySelectorAll('.reveal-job').forEach(el => el.innerText = toPinyin(myData.profile.job));
+
+                const title = document.getElementById('role-title');
+                const tip = document.getElementById('role-tip');
+                const teammatesBox = document.getElementById('mafia-teammates-box');
+
+                if (myData.role === "마피아") {
+                    title.innerText = "🚨 당신은 마피아입니다";
+                    title.className = "text-2xl font-black bg-gradient-to-r from-red-950 to-red-950 text-red-500 border-4 border-red-600 px-6 py-4 rounded-2xl shadow-2xl animate-pulse";
+                    tip.innerHTML = "당신의 수사 파일 정보 중 <strong class='text-red-400 underline'>딱 1개만 위조(거짓말)</strong>하여 대답해야 합니다. 또한 조사 시간 중 <strong class='text-red-400'>제거할 대상 1명을 지목</strong>할 수 있습니다 (라운드당 1회, 결과는 재판 발표 시 공개).";
+                    if (extra.teammates.length > 0) {
+                        teammatesBox.classList.remove('hidden');
+                        document.getElementById('mafia-teammates-list').innerText = extra.teammates.join(', ');
+                    } else teammatesBox.classList.add('hidden');
+                } else if (myData.role === "경찰") {
+                    title.innerText = "⚡ 당신은 경찰입니다";
+                    title.className = "text-2xl font-black bg-gradient-to-r from-cyan-950 to-cyan-950 text-cyan-400 border-4 border-cyan-500 px-6 py-4 rounded-2xl shadow-2xl animate-pulse";
+                    tip.innerHTML = "당신은 무조건 <strong class='text-cyan-400'>100% 진실만을 답변</strong>해야 합니다. 또한 조사 시간 중 <strong class='text-cyan-400'>용의자 1명을 지정하면 마피아인지 아닌지 즉시 확인</strong>할 수 있는 능력이 있습니다 (라운드당 1회).";
+                    teammatesBox.classList.add('hidden');
+                } else if (myData.role === "의사") {
+                    title.innerText = "🩺 당신은 의사입니다";
+                    title.className = "text-2xl font-black bg-gradient-to-r from-emerald-950 to-emerald-950 text-emerald-400 border-4 border-emerald-500 px-6 py-4 rounded-2xl shadow-2xl animate-pulse";
+                    tip.innerHTML = "당신은 무조건 <strong class='text-emerald-400'>100% 진실만을 답변</strong>해야 합니다. 또한 조사 시간 중 <strong class='text-emerald-400'>다른 사람 1명을 지정해 마피아의 살해로부터 보호</strong>할 수 있습니다 (라운드당 1회, <strong class='text-emerald-400 underline'>본인은 보호할 수 없음</strong>). 누가 마피아인지는 알 수 없으니 신중하게 선택하세요.";
+                    teammatesBox.classList.add('hidden');
+                } else {
+                    title.innerText = "👥 당신은 시민입니다";
+                    title.className = "text-2xl font-black bg-gradient-to-r from-emerald-950 to-emerald-950 text-emerald-400 border-4 border-emerald-500 px-6 py-4 rounded-2xl shadow-2xl";
+                    tip.innerHTML = "당신은 무조건 <strong class='text-emerald-400'>100% 진실만을 답변</strong>해야 합니다.";
+                    teammatesBox.classList.add('hidden');
+                }
+            }, 2000);
+        }
+
+        function goInvestigation() {
+            document.getElementById('display-my-name').innerText = `명탐정: ${myName}`;
+            document.getElementById('step-reveal').innerHTML = "";   // 역할 정보를 화면(DOM)에서 지움
+            document.getElementById('step-reveal').classList.add('hidden');
+            document.getElementById('step-sheet').classList.remove('hidden');
+            selectedSuspects = [];
+            rebuildInterviewSheet();
+            refreshPinnedClueBar();
+        }
+
+        function refreshPinnedClueBar() {
+            if (!myData) return;
+            const bar = document.getElementById('my-clue-bar');
+            if (document.getElementById('step-sheet').classList.contains('hidden')) { bar.classList.add('hidden'); return; }
+            bar.classList.remove('hidden');
+            document.getElementById('display-my-name-top').innerText = `명탐정: ${myName}`;
+            document.querySelectorAll('.reveal-hobby-pin').forEach(el => el.innerText = toPinyin(myData.profile.hobby));
+            document.querySelectorAll('.reveal-skill-pin').forEach(el => el.innerText = toPinyin(myData.profile.skill));
+            document.querySelectorAll('.reveal-job-pin').forEach(el => el.innerText = toPinyin(myData.profile.job));
+        }
+
+        function rebuildInterviewSheet() {
+            document.getElementById('interview-card-container').innerHTML = "";
+            for (let i = 0; i < 3; i++) addInterviewCard();
+            selectedSuspects = [];
+            submittedThisRound = false;
+            renderCharacterGrid();
+            renderAbilityCards();
+            refreshPinnedClueBar();
+            const btn = document.getElementById('submit-investigation-btn');
+            if (btn) btn.innerText = "🎯 수사 자료 제출 (제출 완료)";
+            updateSubmitButtonState();
+        }
+
+        function addInterviewCard() {
+            const container = document.getElementById('interview-card-container');
+            if (container.querySelectorAll('.target-name').length >= 8) { alert("추리 수첩 메모는 최대 8명까지만 기입 가능합니다."); return; }
+
+            let studentOpts = `<option value="">용의자 이름 선택</option>`;
+            Object.keys(publicStudents).forEach(k => {
+                if (k === myName) return;
+                if (publicStudents[k].isAlive) studentOpts += `<option value="${k}">${k}</option>`;
+                else studentOpts += `<option value="${k}" disabled class="text-red-500/30 line-through">${k} [❌ 탈락]</option>`;
+            });
+            const renderOptions = (arr) => arr ? arr.map(v => `<option value="${v}">${toPinyin(v)}</option>`).join('') : '';
+
+            const card = document.createElement('div');
+            card.className = "bg-[#090e15] border border-[#223956] rounded-xl p-3 space-y-2 text-xs shadow-md";
+            card.innerHTML = `
+                <div class="flex items-center space-x-2 border-b border-[#223956] pb-1.5">
+                    <span class="text-[#e0a96d] font-black">👤 대상:</span>
+                    <select onchange="renderCharacterGrid()" class="bg-[#142337] border border-[#223956] rounded-lg p-2 flex-1 text-white font-bold text-xs focus:outline-none target-name">${studentOpts}</select>
+                </div>
+                <div class="grid grid-cols-3 gap-2 pt-0.5 text-gray-300">
+                    <div class="flex items-center space-x-1"><span class="text-[10px] text-gray-500 font-bold shrink-0">취미:</span>
+                        <select class="bg-[#142337] border border-[#223956] rounded-lg p-2 w-full text-white text-[11px] focus:outline-none">${renderOptions(cluesPool.hobby)}</select></div>
+                    <div class="flex items-center space-x-1"><span class="text-[10px] text-gray-500 font-bold shrink-0">능력:</span>
+                        <select class="bg-[#142337] border border-[#223956] rounded-lg p-2 w-full text-white text-[11px] focus:outline-none">${renderOptions(cluesPool.skill)}</select></div>
+                    <div class="flex items-center space-x-1"><span class="text-[10px] text-gray-500 font-bold shrink-0">장래:</span>
+                        <select class="bg-[#142337] border border-[#223956] rounded-lg p-2 w-full text-white text-[11px] focus:outline-none">${renderOptions(cluesPool.job)}</select></div>
+                </div>`;
+            container.appendChild(card);
+        }
+
+        function renderCharacterGrid() {
+            const container = document.getElementById('vote-checkboxes-grid');
+            const uniqueNames = new Set();
+            document.querySelectorAll('.target-name').forEach(t => { if (t.value) uniqueNames.add(t.value); });
+
+            let valid = [...uniqueNames].filter(n => publicStudents[n] && publicStudents[n].isAlive);
+            if (valid.length > 8) valid = valid.slice(0, 8);
+            selectedSuspects = selectedSuspects.filter(n => valid.includes(n));
+
+            if (valid.length === 0) {
+                container.innerHTML = `<p class="col-span-4 text-center text-gray-500 italic text-[11px] py-4 w-full">상단 추리 수첩 메모창에 용의자를 기입하면 여기에 캐릭터 카드가 자동으로 생성됩니다.</p>`;
+                return;
+            }
+            container.innerHTML = valid.map((name) => `
+                <div data-name="${name}" class="char-card bg-[#142337] border-2 border-[#223956] rounded-xl p-0 text-center cursor-pointer transition-all flex flex-col justify-between overflow-hidden min-h-[120px] ${selectedSuspects.includes(name) ? 'char-card-selected' : ''}">
+                    <div class="w-full flex-1 flex items-end justify-center bg-[#090e15] overflow-hidden p-0 pt-2">${svgStudentCardSilhouette}</div>
+                    <span class="text-[11px] font-black text-white block truncate w-full bg-[#142337] py-1 border-t border-[#223956]/40 leading-tight">${name}</span>
+                </div>`).join('');
+            container.querySelectorAll('.char-card').forEach(el => el.onclick = () => toggleCharacterSelect(el.dataset.name, el));
+        }
+
+        function toggleCharacterSelect(name, cardEl) {
+            const idx = selectedSuspects.indexOf(name);
+            if (idx > -1) { selectedSuspects.splice(idx, 1); cardEl.classList.remove('char-card-selected'); }
+            else {
+                if (selectedSuspects.length >= 3) { alert("마피아 용의자는 한 번에 최대 3명까지만 동시 고발 가능합니다."); return; }
+                selectedSuspects.push(name); cardEl.classList.add('char-card-selected');
+            }
+        }
+
+        function updateSubmitButtonState() {
+            const btn = document.getElementById('submit-investigation-btn');
+            const banner = document.getElementById('submit-status-banner');
+            if (!btn || !banner || submittedThisRound) return;
+            if (timerEnded) {
+                btn.disabled = false;
+                banner.innerText = "✅ 조사 시간 종료! 단서를 다시 확인하고 제출하세요";
+                banner.className = "text-center text-xs font-black py-2 rounded-xl bg-emerald-950 text-emerald-400 border border-emerald-700";
+            } else {
+                btn.disabled = true;
+                banner.innerText = "⏳ 조사 시간이 끝나면 제출할 수 있습니다";
+                banner.className = "text-center text-xs font-black py-2 rounded-xl bg-[#1b2b42] text-[#e0a96d] border border-[#223956]";
+            }
+        }
+
+        async function submitInvestigation() {
+            if (!timerEnded) { alert("조사 시간이 끝난 후에 제출할 수 있습니다."); return; }
+            let nameFilled = 0;
+            document.querySelectorAll('.target-name').forEach(s => { if (s.value) nameFilled++; });
+            if (nameFilled < 1 || selectedSuspects.length < 1) {
+                alert("최소 1명 이상의 추리 기록을 작성하고 하단 캐릭터 카드 중에서 의심되는 용의자를 1명 이상 선택해 주세요!");
+                return;
+            }
+            try { await api('submit', { votes: selectedSuspects }); }
+            catch (e) { alert('⚠️ ' + e.message); return; }
+
+            submittedThisRound = true;
+            selectedSuspects = [];
+            document.querySelectorAll('.char-card-selected').forEach(el => el.classList.remove('char-card-selected'));
+            const btn = document.getElementById('submit-investigation-btn');
+            const banner = document.getElementById('submit-status-banner');
+            btn.disabled = true; btn.innerText = "✔️ 제출 완료 (투표 대기 중)";
+            banner.innerText = "📨 제출 완료! 교사가 투표(법정)를 열면 알려드립니다";
+            banner.className = "text-center text-xs font-black py-2 rounded-xl bg-[#1b2b42] text-[#e0a96d] border border-[#223956]";
+            alert("수사 정보 및 지목 캐릭터 정보가 교사 대시보드로 안전하게 전송되었습니다!");
+        }
+
+        // ===== 역할 능력 카드 (서버가 검증·기록) =====
+        function fillTargetOptions(select, placeholder, filterFn) {
+            const alive = Object.values(publicStudents).filter(s => s.isAlive && s.name !== myName && filterFn(s.name)).map(s => s.name);
+            const key = currentRound + '|' + alive.join(',');
+            if (select.dataset.key === key) return;
+            const prev = select.value;
+            select.innerHTML = `<option value="">${placeholder}</option>` + alive.map(n => `<option value="${n}">${n}</option>`).join('');
+            select.dataset.key = key;
+            if (prev && alive.includes(prev)) select.value = prev;
+        }
+
+        function renderAbilityCard(cfg) {
+            const card = document.getElementById(cfg.cardId);
+            if (!myData || myData.role !== cfg.role) { card.classList.add('hidden'); return; }
+            card.classList.remove('hidden');
+            const select = document.getElementById(cfg.selectId);
+            const useBtn = document.getElementById(cfg.btnId);
+            const resultBox = document.getElementById(cfg.resultId);
+            fillTargetOptions(select, cfg.placeholder, cfg.filter || (() => true));
+            const used = cfg.usedText();
+            if (used) {
+                card.classList.add('used');
+                select.disabled = true; useBtn.disabled = true; useBtn.innerText = cfg.usedBtn;
+                resultBox.classList.remove('hidden'); resultBox.innerText = used;
+            } else {
+                card.classList.remove('used');
+                select.disabled = false; useBtn.disabled = false; useBtn.innerText = cfg.idleBtn;
+                resultBox.classList.add('hidden');
+            }
+        }
+
+        function renderAbilityCards() {
+            renderAbilityCard({
+                role: '경찰', cardId: 'police-ability-card', selectId: 'police-target-select', btnId: 'police-use-btn', resultId: 'police-result-box',
+                placeholder: '용의자 선택', idleBtn: '확인 요청', usedBtn: '이번 라운드 사용 완료',
+                usedText: () => extra.police ? `🎯 ${extra.police.targetName} → ${extra.police.isMafiaResult ? '🔴 마피아입니다!' : '🔵 마피아가 아닙니다.'}` : null
+            });
+            renderAbilityCard({
+                role: '마피아', cardId: 'mafia-ability-card', selectId: 'mafia-target-select', btnId: 'mafia-use-btn', resultId: 'mafia-result-box',
+                placeholder: '제거할 대상 선택', idleBtn: '제거 대상 지목', usedBtn: '이번 라운드 지목 완료',
+                filter: (n) => !extra.teammates.includes(n),
+                usedText: () => extra.mafiaKill ? `🔪 ${extra.mafiaKill} 지목 완료. 재판 결과 발표 시 함께 공개됩니다.` : null
+            });
+            renderAbilityCard({
+                role: '의사', cardId: 'doctor-ability-card', selectId: 'doctor-target-select', btnId: 'doctor-use-btn', resultId: 'doctor-result-box',
+                placeholder: '보호할 대상 선택', idleBtn: '보호 대상 지정', usedBtn: '이번 라운드 지정 완료',
+                usedText: () => extra.doctorSave ? `🩺 ${extra.doctorSave} 보호 완료. 재판 결과 발표 시 함께 공개됩니다.` : null
+            });
+        }
+
+        async function useAbility(type, selectId, emptyMsg, confirmMsg) {
+            const target = document.getElementById(selectId).value;
+            if (!target) { alert(emptyMsg); return; }
+            if (confirmMsg && !confirm(confirmMsg(target))) return;
+            try { applyMe(await api('ability', { type, target })); }
+            catch (e) { alert('⚠️ ' + e.message); refreshMe(); }
+        }
+        const usePoliceAbility = () => useAbility('police', 'police-target-select', '마피아 여부를 확인할 용의자를 선택해 주세요.');
+        const useMafiaAbility = () => useAbility('mafia', 'mafia-target-select', '제거할 대상을 선택해 주세요.',
+            (t) => `${t}님을 제거 대상으로 지목하시겠습니까?\n제출 후에는 이번 라운드에 변경할 수 없습니다.`);
+        const useDoctorAbility = () => useAbility('doctor', 'doctor-target-select', '보호할 대상을 선택해 주세요.',
+            (t) => `${t}님을 보호 대상으로 지정하시겠습니까?\n제출 후에는 이번 라운드에 변경할 수 없습니다.`);
+
+        // ===== 법정 투표 =====
+        function initSequentialCourt(suspects) {
+            courtSuspectsQueue = Array.isArray(suspects) ? suspects : Object.values(suspects);
+            currentQueueIndex = 0;
+            if (courtSuspectsQueue.length === 0) return;
+            if (myName && publicStudents[myName] && publicStudents[myName].isAlive) {
+                renderCurrentQueueCard();
+                document.getElementById('modal-court').classList.remove('hidden');
+            }
+        }
+
+        function renderCurrentQueueCard() {
+            document.getElementById('current-suspect-focus-name').innerText = courtSuspectsQueue[currentQueueIndex];
+            document.getElementById('court-progress-badge').innerText = `용의자 판결 (${currentQueueIndex + 1} / ${courtSuspectsQueue.length})`;
+        }
+
+        async function handleIndividualJudgement(choice) {
+            const suspect = courtSuspectsQueue[currentQueueIndex];
+            try { await api('court-vote', { suspect, choice }); }
+            catch (e) { console.warn(e.message); }   // 이미 투표했거나 재판이 끝난 경우는 다음으로 넘어감
+            currentQueueIndex++;
+            if (currentQueueIndex < courtSuspectsQueue.length) renderCurrentQueueCard();
+            else {
+                document.getElementById('modal-court').classList.add('hidden');
+                alert("기소된 용의자에 대한 최종 즉결 판결이 모두 완료되었습니다.");
+                courtSuspectsQueue = []; currentQueueIndex = 0;
+            }
+        }
+
+        // ===== 게임 종료 =====
+        function showEndedModal() {
+            ['modal-court', 'step-sheet', 'my-clue-bar', 'modal-dead'].forEach(id => document.getElementById(id).classList.add('hidden'));
+            if (!gameResultData) {
+                db.ref('gameResult').once('value', (s) => { gameResultData = s.val(); if (gameResultData) showEndedModal(); });
+                return;
+            }
+            const title = document.getElementById('ended-title');
+            if (gameResultData.mafiaWon) {
+                document.getElementById('ended-emoji').innerText = '🔴';
+                title.innerText = '마피아 승리';
+                title.className = 'text-2xl font-black font-orbitron tracking-widest text-red-500';
+                document.getElementById('ended-subtitle').innerText = '마피아 중 최소 1명이 최종 재판까지 생존했습니다.';
+            } else {
+                document.getElementById('ended-emoji').innerText = '🟢';
+                title.innerText = '경찰 / 시민 승리';
+                title.className = 'text-2xl font-black font-orbitron tracking-widest text-emerald-400';
+                document.getElementById('ended-subtitle').innerText = '마피아 전원이 처형되어 사건이 해결되었습니다.';
+            }
+            document.getElementById('ended-mafia-list').innerText = (gameResultData.mafiaList || []).map(m => m.name).join(', ');
+            document.getElementById('modal-ended').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
