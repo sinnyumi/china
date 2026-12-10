@@ -1,0 +1,14 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "round": { ".read": true },
+    "timer": { ".read": true },
+    "signal": { ".read": true },
+    "courtStatus": { ".read": true },
+    "courtVotes": { ".read": true },
+    "cluesPool": { ".read": true },
+    "publicStudents": { ".read": true },
+    "gameResult": { ".read": true }
+  }
+}

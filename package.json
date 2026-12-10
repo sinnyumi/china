@@ -1,0 +1,15 @@
+{
+  "name": "conan-mafia",
+  "version": "1.0.0",
+  "description": "명탐정 코난 클래스 마피아 - 수업용 실시간 추리 게임 (Vercel + Firebase)",
+  "private": true,
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "check": "node scripts/check-secrets.js",
+    "dev": "vercel dev"
+  },
+  "dependencies": {
+    "firebase-admin": "^12.7.0"
+  },
+  "engines": { "node": ">=18" }
+}
