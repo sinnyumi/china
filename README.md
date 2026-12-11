@@ -5,7 +5,7 @@
 
 - **배포 URL**: https://(여기에 Vercel 주소를 적으세요).vercel.app
   - 학생: `/student` · 교사: `/teacher`
-- **GitHub**: https://github.com/(내아이디)/(저장소이름)
+- **GitHub**: https://github.com/sinnyumi/china
 
 ## 해결하려는 문제
 수업에서 마피아 게임을 하면 종이 역할카드를 나눠야 하고, 능력(경찰·의사·마피아)과 투표 집계를 교사가 일일이 손으로 처리해야 합니다.
