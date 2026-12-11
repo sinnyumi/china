@@ -3,7 +3,7 @@
 수업 시간에 교사와 학생이 함께 하는 **실시간 추리(마피아) 게임 웹앱**입니다.
 교사가 역할과 단서를 배분하면, 학생은 폰으로 자기 정체를 확인하고 친구들과 질문·대답(알리바이 추리)을 하며 마피아를 찾아 투표합니다.
 
-- **배포 URL**: https://(여기에 Vercel 주소를 적으세요).vercel.app
+- **배포 URL**: https://china-omega-one.vercel.app
   - 학생: `/student` · 교사: `/teacher`
 - **GitHub**: https://github.com/sinnyumi/china
 
